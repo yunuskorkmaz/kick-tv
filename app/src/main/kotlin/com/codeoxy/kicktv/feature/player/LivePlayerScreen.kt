@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -277,41 +279,55 @@ private fun LivePlayback(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Surface(
-                        onClick = onOpenProfile,
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = KickColors.SurfaceElevated,
-                            focusedContainerColor = KickColors.SurfaceElevated,
-                            pressedContainerColor = KickColors.SurfaceElevated,
-                        ),
-                        scale = ClickableSurfaceDefaults.scale(
-                            scale = 1f,
-                            focusedScale = 1f,
-                            pressedScale = 1f,
-                            disabledScale = 1f,
-                            focusedDisabledScale = 1f,
-                        ),
-                        border = ClickableSurfaceDefaults.border(
-                            focusedBorder = Border(
-                                border = BorderStroke(3.dp, KickColors.Accent),
-                                shape = CircleShape,
+                    val avatarInteraction = remember { MutableInteractionSource() }
+                    val avatarFocused = avatarInteraction.collectIsFocusedAsState().value
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(
+                            onClick = onOpenProfile,
+                            interactionSource = avatarInteraction,
+                            colors = ClickableSurfaceDefaults.colors(
+                                containerColor = KickColors.SurfaceElevated,
+                                focusedContainerColor = KickColors.SurfaceElevated,
+                                pressedContainerColor = KickColors.SurfaceElevated,
                             ),
-                        ),
-                        shape = ClickableSurfaceDefaults.shape(CircleShape),
-                        modifier = Modifier.focusRequester(profileFocusRequester),
-                    ) {
-                        AsyncImage(
-                            model = detail.avatarUrl,
-                            contentDescription = "Profil",
-                            contentScale = ContentScale.Crop,
-                            // tv-material swallows touch; tap on the content
-                            // keeps mouse clicks working on the emulator.
-                            modifier = Modifier
-                                .pointerInput(Unit) {
-                                    detectTapGestures { onOpenProfile() }
-                                }
-                                .size(56.dp)
-                                .clip(CircleShape),
+                            scale = ClickableSurfaceDefaults.scale(
+                                scale = 1f,
+                                focusedScale = 1f,
+                                pressedScale = 1f,
+                                disabledScale = 1f,
+                                focusedDisabledScale = 1f,
+                            ),
+                            border = ClickableSurfaceDefaults.border(
+                                focusedBorder = Border(
+                                    border = BorderStroke(3.dp, KickColors.Accent),
+                                    shape = CircleShape,
+                                ),
+                            ),
+                            shape = ClickableSurfaceDefaults.shape(CircleShape),
+                            modifier = Modifier.focusRequester(profileFocusRequester),
+                        ) {
+                            AsyncImage(
+                                model = detail.avatarUrl,
+                                contentDescription = "Profile git",
+                                contentScale = ContentScale.Crop,
+                                // tv-material swallows touch; tap on the content
+                                // keeps mouse clicks working on the emulator.
+                                modifier = Modifier
+                                    .pointerInput(Unit) {
+                                        detectTapGestures { onOpenProfile() }
+                                    }
+                                    .size(56.dp)
+                                    .clip(CircleShape),
+                            )
+                        }
+                        // Tooltip-style hint so it's obvious the avatar is the
+                        // way into the profile; lights up while focused.
+                        Text(
+                            "Profile git",
+                            color = if (avatarFocused) KickColors.Accent else KickColors.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (avatarFocused) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.padding(top = 5.dp),
                         )
                     }
                     Column(
@@ -347,8 +363,9 @@ private fun LivePlayback(
                         }
                         Text(
                             "● $viewerCount izleyici",
-                            color = KickColors.TextSecondary,
+                            color = KickColors.Live,
                             fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
