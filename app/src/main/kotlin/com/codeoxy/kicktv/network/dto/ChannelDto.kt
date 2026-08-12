@@ -1,12 +1,14 @@
 package com.codeoxy.kicktv.network.dto
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class ChannelDto(
     val slug: String = "",
     val playback_url: String? = null,
-    val followers_count: Int = 0,
+    // Kick returns this one key in camelCase while the rest of the payload is snake_case.
+    @SerialName("followersCount") val followers_count: Int = 0,
     val user: ChannelUserDto? = null,
     val banner_image: BannerImageDto? = null,
     val livestream: LivestreamStatusDto? = null,
