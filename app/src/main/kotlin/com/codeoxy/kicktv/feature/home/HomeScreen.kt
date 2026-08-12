@@ -30,11 +30,17 @@ import com.codeoxy.kicktv.core.ui.TvTextButton
 @Composable
 fun HomeScreen(
     onChannelClick: (String) -> Unit,
+    refreshTick: Int = 0,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val channels = viewModel.liveChannels.collectAsLazyPagingItems()
     val refreshState = channels.loadState.refresh
     val isError = refreshState is LoadState.Error
+
+    // Rail's Home press while already here doubles as pull-to-refresh.
+    LaunchedEffect(refreshTick) {
+        if (refreshTick > 0) channels.refresh()
+    }
 
     val retryFocusRequester = remember { FocusRequester() }
     LaunchedEffect(isError) {

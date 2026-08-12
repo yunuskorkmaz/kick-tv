@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -24,19 +27,28 @@ fun KickNavHost() {
     val currentRoute = backStackEntry?.destination?.route
     val isPlayerRoute = currentRoute?.startsWith("live/") == true
 
+    // Bumped when the rail's Home is pressed while Home is already showing —
+    // HomeScreen treats each bump as a refresh request.
+    var homeRefreshTick by remember { mutableIntStateOf(0) }
+
     Row(Modifier.fillMaxSize().background(KickColors.Background)) {
         if (!isPlayerRoute) {
             NavRail(currentRoute = currentRoute) { destination ->
-                // If the target is already somewhere below us (Home always is,
-                // being the start destination), pop back to it — the singleTop
-                // navigate pattern silently no-ops in that case and the click
-                // appears dead.
-                val poppedBack = navController.popBackStack(destination.route, inclusive = false)
-                if (!poppedBack) {
-                    navController.navigate(destination.route) {
-                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
+                if (destination.route == currentRoute) {
+                    // Re-selecting the tab you are on doubles as refresh.
+                    if (destination == Destination.Home) homeRefreshTick++
+                } else {
+                    // If the target is already somewhere below us (Home always
+                    // is, being the start destination), pop back to it — the
+                    // singleTop navigate pattern silently no-ops in that case
+                    // and the click appears dead.
+                    val poppedBack = navController.popBackStack(destination.route, inclusive = false)
+                    if (!poppedBack) {
+                        navController.navigate(destination.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 }
             }
@@ -45,9 +57,12 @@ fun KickNavHost() {
             composable(Destination.Home.route) {
                 // Everything on Home is live, so a click goes straight into the
                 // stream; the profile is reachable from the player's overlay.
-                HomeScreen(onChannelClick = { slug ->
-                    navController.navigate(Destination.LivePlayer.createRoute(slug))
-                })
+                HomeScreen(
+                    refreshTick = homeRefreshTick,
+                    onChannelClick = { slug ->
+                        navController.navigate(Destination.LivePlayer.createRoute(slug))
+                    },
+                )
             }
             composable(Destination.Categories.route) {
                 PlaceholderScreen("Kategoriler — Faz 2")

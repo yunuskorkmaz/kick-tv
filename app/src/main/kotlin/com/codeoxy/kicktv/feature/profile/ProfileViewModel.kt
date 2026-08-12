@@ -19,6 +19,11 @@ class ProfileViewModel @Inject constructor(
     private val _state = MutableStateFlow<UiState<ChannelDetail>>(UiState.Loading)
     val state: StateFlow<UiState<ChannelDetail>> = _state
 
+    // Player overlay reads this so the count stays current without tearing
+    // down the playing stream the way a full load() would.
+    private val _liveViewerCount = MutableStateFlow<Int?>(null)
+    val liveViewerCount: StateFlow<Int?> = _liveViewerCount
+
     fun load(slug: String) {
         viewModelScope.launch {
             _state.value = UiState.Loading
@@ -27,6 +32,14 @@ class ProfileViewModel @Inject constructor(
                 UiState.Success(detail)
             } else {
                 UiState.Error("Kanal bilgisi yüklenemedi")
+            }
+        }
+    }
+
+    fun refreshViewerCount(slug: String) {
+        viewModelScope.launch {
+            repository.getChannelDetail(slug)?.let {
+                _liveViewerCount.value = it.liveViewerCount
             }
         }
     }
