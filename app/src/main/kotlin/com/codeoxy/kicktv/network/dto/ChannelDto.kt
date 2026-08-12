@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ChannelDto(
-    val slug: String,
+    val slug: String = "",
     val playback_url: String? = null,
     val followers_count: Int = 0,
     val user: ChannelUserDto? = null,
@@ -14,7 +14,7 @@ data class ChannelDto(
 
 @Serializable
 data class ChannelUserDto(
-    val username: String,
+    val username: String = "",
     val profile_pic: String? = null,
 )
 

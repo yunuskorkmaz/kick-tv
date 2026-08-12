@@ -75,13 +75,15 @@ class ChannelsRepositoryTest {
     }
 
     @Test
-    fun `getFeaturedLivestreams returns empty page when endpoint throws`() = runTest {
+    fun `getFeaturedLivestreams propagates exception when endpoint throws`() = runTest {
         val repo = ChannelsRepository(FakeWebApi(throwOnLivestreams = true))
 
-        val page = repo.getFeaturedLivestreams(page = 1)
-
-        assertTrue(page.channels.isEmpty())
-        assertFalse(page.hasNextPage)
+        try {
+            repo.getFeaturedLivestreams(page = 1)
+            org.junit.Assert.fail("Expected IOException to be thrown")
+        } catch (e: java.io.IOException) {
+            assertEquals("boom", e.message)
+        }
     }
 
     @Test

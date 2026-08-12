@@ -11,9 +11,9 @@ data class FeaturedLivestreamsResponse(
 
 @Serializable
 data class LivestreamDto(
-    val slug: String,
-    val session_title: String,
-    val viewer_count: Int,
+    val slug: String = "",
+    val session_title: String = "",
+    val viewer_count: Int = 0,
     val thumbnail: ThumbnailDto? = null,
     val categories: List<CategoryDto> = emptyList(),
     val channel: ChannelSummaryDto? = null,
@@ -26,7 +26,7 @@ data class ThumbnailDto(
 
 @Serializable
 data class CategoryDto(
-    val name: String,
+    val name: String = "",
 )
 
 @Serializable

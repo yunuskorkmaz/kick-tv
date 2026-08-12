@@ -1,19 +1,30 @@
 package com.codeoxy.kicktv.feature.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
+import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.focusBorder
 
 @Composable
 fun HomeScreen(
@@ -21,21 +32,54 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val channels = viewModel.liveChannels.collectAsLazyPagingItems()
+    val refreshState = channels.loadState.refresh
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(5),
-        modifier = Modifier.fillMaxSize().background(KickColors.Background).padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(channels.itemCount) { index ->
-            val channel = channels[index]
-            if (channel != null) {
-                LiveChannelCard(
-                    channel = channel,
-                    onClick = { onChannelClick(channel.slug) },
-                    modifier = Modifier.aspectRatio(0.85f),
+    Box(Modifier.fillMaxSize().background(KickColors.Background)) {
+        when {
+            refreshState is LoadState.Error -> {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Yayınlar yüklenemedi", color = KickColors.TextSecondary)
+                    val interactionSource = remember { MutableInteractionSource() }
+                    Text(
+                        text = "Yeniden Dene",
+                        color = KickColors.TextPrimary,
+                        modifier = Modifier
+                            .clickable(interactionSource = interactionSource, indication = null) { channels.retry() }
+                            .focusBorder(interactionSource = interactionSource)
+                            .background(KickColors.Surface, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            refreshState is LoadState.NotLoading && channels.itemCount == 0 -> {
+                Text(
+                    "Şu anda yayın bulunamadı",
+                    color = KickColors.TextSecondary,
+                    modifier = Modifier.align(Alignment.Center),
                 )
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(5),
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(count = channels.itemCount, key = channels.itemKey { it.slug }) { index ->
+                        val channel = channels[index]
+                        if (channel != null) {
+                            LiveChannelCard(
+                                channel = channel,
+                                onClick = { onChannelClick(channel.slug) },
+                                modifier = Modifier.aspectRatio(0.85f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

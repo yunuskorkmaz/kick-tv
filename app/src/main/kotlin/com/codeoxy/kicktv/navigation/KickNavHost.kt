@@ -28,7 +28,9 @@ fun KickNavHost() {
         if (!isPlayerRoute) {
             NavRail(currentRoute = currentRoute) { destination ->
                 navController.navigate(destination.route) {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
                     launchSingleTop = true
+                    restoreState = true
                 }
             }
         }
@@ -61,7 +63,7 @@ fun KickNavHost() {
             }
             composable(Destination.LivePlayer.route) { entry ->
                 val encodedUrl = entry.arguments?.getString("playbackUrl").orEmpty()
-                val playbackUrl = java.net.URLDecoder.decode(encodedUrl, "UTF-8")
+                val playbackUrl = String(java.util.Base64.getUrlDecoder().decode(encodedUrl), Charsets.UTF_8)
                 LivePlayerScreen(playbackUrl = playbackUrl)
             }
         }

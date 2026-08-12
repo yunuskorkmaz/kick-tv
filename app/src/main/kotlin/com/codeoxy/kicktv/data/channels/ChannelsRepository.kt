@@ -9,16 +9,18 @@ import javax.inject.Inject
 class ChannelsRepository @Inject constructor(
     private val webApi: KickWebApi,
 ) {
-    suspend fun getFeaturedLivestreams(page: Int): LivestreamsPage = try {
+    /**
+     * Throws on failure — paging errors are surfaced via Paging's LoadResult.Error
+     * (see [com.codeoxy.kicktv.feature.home.LiveChannelsPagingSource]), which lets
+     * HomeScreen render a retry UI instead of silently showing an empty grid.
+     */
+    suspend fun getFeaturedLivestreams(page: Int): LivestreamsPage {
         val response = webApi.getFeaturedLivestreams(page = page)
-        LivestreamsPage(
+        return LivestreamsPage(
             channels = response.data.map { it.toDomain() },
             currentPage = response.current_page,
             hasNextPage = response.next_page_url != null,
         )
-    } catch (e: Exception) {
-        Log.w("ChannelsRepository", "Failed to load featured livestreams page $page", e)
-        LivestreamsPage(channels = emptyList(), currentPage = page, hasNextPage = false)
     }
 
     suspend fun getChannelDetail(slug: String): ChannelDetail? = try {
