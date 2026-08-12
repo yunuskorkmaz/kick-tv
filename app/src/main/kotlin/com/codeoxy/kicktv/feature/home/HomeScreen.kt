@@ -14,9 +14,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
@@ -33,6 +36,14 @@ fun HomeScreen(
 ) {
     val channels = viewModel.liveChannels.collectAsLazyPagingItems()
     val refreshState = channels.loadState.refresh
+    val isError = refreshState is LoadState.Error
+
+    val retryFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(isError) {
+        if (isError) {
+            runCatching { retryFocusRequester.requestFocus() }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         when {
@@ -48,6 +59,7 @@ fun HomeScreen(
                         text = "Yeniden Dene",
                         color = KickColors.TextPrimary,
                         modifier = Modifier
+                            .focusRequester(retryFocusRequester)
                             .clickable(interactionSource = interactionSource, indication = null) { channels.retry() }
                             .focusBorder(interactionSource = interactionSource)
                             .background(KickColors.Surface, RoundedCornerShape(8.dp))

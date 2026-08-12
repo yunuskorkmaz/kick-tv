@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -72,6 +75,13 @@ fun LivePlayerScreen(playbackUrl: String) {
         onDispose { player.release() }
     }
 
+    val retryFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(hasError) {
+        if (hasError) {
+            runCatching { retryFocusRequester.requestFocus() }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         if (hasError) {
             Column(
@@ -85,6 +95,7 @@ fun LivePlayerScreen(playbackUrl: String) {
                     text = "Yeniden Dene",
                     color = KickColors.TextPrimary,
                     modifier = Modifier
+                        .focusRequester(retryFocusRequester)
                         .clickable(interactionSource = interactionSource, indication = null) {
                             hasError = false
                             player.prepare()
