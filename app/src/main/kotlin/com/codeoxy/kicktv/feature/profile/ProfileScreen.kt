@@ -69,7 +69,13 @@ fun ProfileScreen(
                             val interactionSource = remember { MutableInteractionSource() }
                             Button(
                                 onClick = { onWatchLive(detail.playbackUrl) },
-                                scale = ButtonDefaults.scale(focusedScale = 1f),
+                                scale = ButtonDefaults.scale(
+                                    scale = 1f,
+                                    focusedScale = 1f,
+                                    pressedScale = 1f,
+                                    disabledScale = 1f,
+                                    focusedDisabledScale = 1f,
+                                ),
                                 interactionSource = interactionSource,
                                 modifier = Modifier
                                     .padding(start = 24.dp)
