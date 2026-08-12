@@ -36,8 +36,10 @@ fun KickNavHost() {
         }
         NavHost(navController = navController, startDestination = Destination.Home.route, modifier = Modifier.fillMaxSize()) {
             composable(Destination.Home.route) {
+                // Everything on Home is live, so a click goes straight into the
+                // stream; the profile is reachable from the player's overlay.
                 HomeScreen(onChannelClick = { slug ->
-                    navController.navigate(Destination.Profile.createRoute(slug))
+                    navController.navigate(Destination.LivePlayer.createRoute(slug))
                 })
             }
             composable(Destination.Categories.route) {
@@ -56,15 +58,29 @@ fun KickNavHost() {
                 val slug = entry.arguments?.getString("slug").orEmpty()
                 ProfileScreen(
                     slug = slug,
-                    onWatchLive = { playbackUrl ->
-                        navController.navigate(Destination.LivePlayer.createRoute(playbackUrl))
+                    onWatchLive = {
+                        // Coming from this channel's own player? Just go back to it
+                        // instead of stacking a second copy.
+                        val cameFromPlayer = navController.previousBackStackEntry
+                            ?.destination?.route == Destination.LivePlayer.route
+                        if (cameFromPlayer) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(Destination.LivePlayer.createRoute(slug))
+                        }
                     },
                 )
             }
             composable(Destination.LivePlayer.route) { entry ->
-                val encodedUrl = entry.arguments?.getString("playbackUrl").orEmpty()
-                val playbackUrl = String(java.util.Base64.getUrlDecoder().decode(encodedUrl), Charsets.UTF_8)
-                LivePlayerScreen(playbackUrl = playbackUrl)
+                val slug = entry.arguments?.getString("slug").orEmpty()
+                LivePlayerScreen(
+                    slug = slug,
+                    onOpenProfile = {
+                        navController.navigate(Destination.Profile.createRoute(slug)) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
             }
         }
     }

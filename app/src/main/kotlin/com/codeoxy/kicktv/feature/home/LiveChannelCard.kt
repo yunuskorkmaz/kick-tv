@@ -92,39 +92,32 @@ fun LiveChannelCard(
                 Badge(text = "● ${channel.viewerCount}", background = Color.Black.copy(alpha = 0.65f), textColor = KickColors.TextPrimary)
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // The featured-livestreams endpoint doesn't supply avatars, so the text
+        // gets the full card width. Title is pinned to two lines so every card
+        // in a row keeps the same height.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            AsyncImage(
-                model = channel.broadcasterAvatarUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(28.dp).clip(CircleShape),
+            Text(
+                channel.broadcasterName,
+                color = KickColors.TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    channel.broadcasterName,
-                    color = KickColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    channel.title,
-                    color = KickColors.TextSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                channel.categoryName?.let {
-                    Text(it, color = KickColors.Accent, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            Text(
+                channel.title,
+                color = KickColors.TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            channel.categoryName?.let {
+                Text(it, color = KickColors.Accent, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
       }

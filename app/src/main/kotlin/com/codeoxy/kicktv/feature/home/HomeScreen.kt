@@ -1,8 +1,6 @@
 package com.codeoxy.kicktv.feature.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +25,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
-import com.codeoxy.kicktv.core.ui.focusBorder
+import com.codeoxy.kicktv.core.ui.TvTextButton
 
 @Composable
 fun HomeScreen(
@@ -64,16 +62,10 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text("Yayınlar yüklenemedi", color = KickColors.TextSecondary)
-                    val interactionSource = remember { MutableInteractionSource() }
-                    Text(
+                    TvTextButton(
                         text = "Yeniden Dene",
-                        color = KickColors.TextPrimary,
-                        modifier = Modifier
-                            .focusRequester(retryFocusRequester)
-                            .clickable(interactionSource = interactionSource, indication = null) { channels.retry() }
-                            .focusBorder(interactionSource = interactionSource)
-                            .background(KickColors.Surface, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        onClick = { channels.retry() },
+                        modifier = Modifier.focusRequester(retryFocusRequester),
                     )
                 }
             }
