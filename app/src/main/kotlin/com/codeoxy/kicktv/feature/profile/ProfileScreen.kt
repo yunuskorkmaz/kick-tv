@@ -1,6 +1,7 @@
 package com.codeoxy.kicktv.feature.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,10 +24,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.UiState
+import com.codeoxy.kicktv.core.ui.focusBorder
 
 @Composable
 fun ProfileScreen(
@@ -62,7 +66,15 @@ fun ProfileScreen(
                             Text("${detail.followersCount} takipçi", color = KickColors.TextSecondary, fontSize = 13.sp)
                         }
                         if (detail.isLive && detail.playbackUrl != null) {
-                            Button(onClick = { onWatchLive(detail.playbackUrl) }, modifier = Modifier.padding(start = 24.dp)) {
+                            val interactionSource = remember { MutableInteractionSource() }
+                            Button(
+                                onClick = { onWatchLive(detail.playbackUrl) },
+                                scale = ButtonDefaults.scale(focusedScale = 1f),
+                                interactionSource = interactionSource,
+                                modifier = Modifier
+                                    .padding(start = 24.dp)
+                                    .focusBorder(interactionSource = interactionSource),
+                            ) {
                                 Text("Canlı İzle")
                             }
                         }
