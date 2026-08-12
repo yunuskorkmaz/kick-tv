@@ -32,6 +32,8 @@ fun LivePlayerScreen(playbackUrl: String) {
             PlayerView(context).apply {
                 this.player = player
                 useController = true
+                isFocusable = true
+                requestFocus()
             }
         },
     )

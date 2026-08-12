@@ -22,11 +22,14 @@ fun KickNavHost() {
     val navController: NavHostController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val isPlayerRoute = currentRoute?.startsWith("live/") == true
 
     Row(Modifier.fillMaxSize().background(KickColors.Background)) {
-        NavRail(currentRoute = currentRoute) { destination ->
-            navController.navigate(destination.route) {
-                launchSingleTop = true
+        if (!isPlayerRoute) {
+            NavRail(currentRoute = currentRoute) { destination ->
+                navController.navigate(destination.route) {
+                    launchSingleTop = true
+                }
             }
         }
         NavHost(navController = navController, startDestination = Destination.Home.route, modifier = Modifier.fillMaxSize()) {
