@@ -2,6 +2,7 @@ package com.codeoxy.kicktv.feature.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,7 +78,13 @@ fun LiveChannelCard(
             }
         },
     ) {
-      Column {
+      // tv-material swallows touch, so the tap handler sits on the content,
+      // which sees the pointer first — keeps mouse clicks working on emulator.
+      Column(
+          Modifier.pointerInput(Unit) {
+              detectTapGestures { onClick() }
+          },
+      ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             AsyncImage(
                 model = channel.thumbnailUrl,

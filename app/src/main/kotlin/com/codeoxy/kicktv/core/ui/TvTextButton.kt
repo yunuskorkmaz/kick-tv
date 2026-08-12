@@ -1,10 +1,12 @@
 package com.codeoxy.kicktv.core.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -52,7 +54,14 @@ fun TvTextButton(
             text = text,
             color = KickColors.TextPrimary,
             fontSize = 14.sp,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+            // tv-material swallows touch, so the tap handler sits on the
+            // content, which sees the pointer first — keeps mouse clicks
+            // working on emulator.
+            modifier = Modifier
+                .pointerInput(Unit) {
+                    detectTapGestures { onClick() }
+                }
+                .padding(horizontal = 18.dp, vertical = 9.dp),
         )
     }
 }

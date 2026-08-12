@@ -23,11 +23,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -177,13 +181,25 @@ private fun LivePlayback(
             .focusRequester(screenFocusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                // While the overlay is hidden, the first key press only reveals
-                // it — focus then moves onto the overlay's button.
-                if (!overlayVisible && !hasError && event.type == KeyEventType.KeyDown) {
+                // Only arrows/OK summon the hidden overlay. Back must fall
+                // through untouched so it exits the player instead of getting
+                // eaten here.
+                val summons = event.key in setOf(
+                    Key.DirectionUp, Key.DirectionDown,
+                    Key.DirectionLeft, Key.DirectionRight,
+                    Key.DirectionCenter, Key.Enter,
+                )
+                if (!overlayVisible && !hasError && summons && event.type == KeyEventType.KeyDown) {
                     overlayVisible = true
                     true
                 } else {
                     false
+                }
+            }
+            // Mouse/touch tap (emulator testing) also reveals the overlay.
+            .pointerInput(hasError) {
+                detectTapGestures {
+                    if (!hasError) overlayVisible = true
                 }
             },
     ) {

@@ -2,6 +2,7 @@ package com.codeoxy.kicktv.navigation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -81,7 +83,15 @@ fun NavRail(currentRoute: String?, onNavigate: (Destination) -> Unit) {
                     imageVector = item.icon,
                     contentDescription = item.contentDescription,
                     tint = if (isActive) KickColors.Accent else KickColors.TextSecondary,
-                    modifier = Modifier.padding(12.dp).size(24.dp),
+                    // tv-material only listens to the D-pad and swallows touch,
+                    // so the tap handler lives on the content, which sees the
+                    // pointer first — keeps mouse clicks working on emulator.
+                    modifier = Modifier
+                        .pointerInput(item.destination) {
+                            detectTapGestures { onNavigate(item.destination) }
+                        }
+                        .padding(12.dp)
+                        .size(24.dp),
                 )
             }
         }

@@ -27,10 +27,17 @@ fun KickNavHost() {
     Row(Modifier.fillMaxSize().background(KickColors.Background)) {
         if (!isPlayerRoute) {
             NavRail(currentRoute = currentRoute) { destination ->
-                navController.navigate(destination.route) {
-                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
+                // If the target is already somewhere below us (Home always is,
+                // being the start destination), pop back to it — the singleTop
+                // navigate pattern silently no-ops in that case and the click
+                // appears dead.
+                val poppedBack = navController.popBackStack(destination.route, inclusive = false)
+                if (!poppedBack) {
+                    navController.navigate(destination.route) {
+                        popUpTo(navController.graph.startDestinationId) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
                 }
             }
         }
