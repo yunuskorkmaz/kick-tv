@@ -1,15 +1,18 @@
 package com.codeoxy.kicktv.feature.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -30,6 +34,12 @@ import coil3.compose.AsyncImage
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.core.ui.focusBorder
+
+private fun formatFollowers(count: Int): String = when {
+    count >= 1_000_000 -> "%.1fM".format(count / 1_000_000f)
+    count >= 1_000 -> "%.1fK".format(count / 1_000f)
+    else -> count.toString()
+}
 
 @Composable
 fun ProfileScreen(
@@ -52,18 +62,40 @@ fun ProfileScreen(
                         model = detail.bannerUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(160.dp),
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
                     )
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp)
+                            .offset(y = (-40).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         AsyncImage(
                             model = detail.avatarUrl,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.aspectRatio(1f).height(64.dp).clip(CircleShape),
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(CircleShape)
+                                .border(3.dp, KickColors.Background, CircleShape),
                         )
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text(detail.username, color = KickColors.TextPrimary, fontSize = 20.sp)
-                            Text("${detail.followersCount} takipçi", color = KickColors.TextSecondary, fontSize = 13.sp)
+                        Column(
+                            modifier = Modifier.padding(top = 40.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                detail.username,
+                                color = KickColors.TextPrimary,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "${formatFollowers(detail.followersCount)} takipçi",
+                                color = KickColors.TextSecondary,
+                                fontSize = 14.sp,
+                            )
                         }
                         if (detail.isLive && detail.playbackUrl != null) {
                             val interactionSource = remember { MutableInteractionSource() }
@@ -78,12 +110,20 @@ fun ProfileScreen(
                                 ),
                                 interactionSource = interactionSource,
                                 modifier = Modifier
-                                    .padding(start = 24.dp)
+                                    .padding(top = 40.dp)
                                     .focusBorder(interactionSource = interactionSource),
                             ) {
-                                Text("Canlı İzle")
+                                Text("● Canlı İzle")
                             }
                         }
+                    }
+                    if (detail.isLive && detail.liveTitle != null) {
+                        Text(
+                            detail.liveTitle,
+                            color = KickColors.TextPrimary,
+                            fontSize = 16.sp,
+                            modifier = Modifier.padding(horizontal = 32.dp),
+                        )
                     }
                 }
             }

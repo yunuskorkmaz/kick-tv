@@ -1,6 +1,7 @@
 package com.codeoxy.kicktv.core.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +18,9 @@ import com.codeoxy.kicktv.core.theme.KickColors
 
 /**
  * Border + glow focus indicator. No scale transform — kept cheap for low-RAM TV boxes.
+ *
+ * Also makes the element focusable: `clickable` alone does not grant D-pad
+ * focusability, so without this the whole screen is unreachable by remote.
  */
 @Composable
 fun Modifier.focusBorder(
@@ -25,6 +29,7 @@ fun Modifier.focusBorder(
 ): Modifier {
     val isFocused = interactionSource.collectIsFocusedAsState().value
     return this
+        .focusable(interactionSource = interactionSource)
         .drawBehind {
             if (isFocused) {
                 drawRoundRect(

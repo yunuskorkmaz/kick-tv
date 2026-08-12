@@ -6,8 +6,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -87,7 +87,7 @@ fun HomeScreen(
                             LiveChannelCard(
                                 channel = channel,
                                 onClick = { onChannelClick(channel.slug) },
-                                modifier = Modifier.aspectRatio(0.85f),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
