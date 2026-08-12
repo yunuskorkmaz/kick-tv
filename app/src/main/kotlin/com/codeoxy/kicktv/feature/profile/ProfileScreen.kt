@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,7 @@ fun ProfileScreen(
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val watchFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(slug) { viewModel.load(slug) }
 
@@ -99,6 +102,11 @@ fun ProfileScreen(
                         }
                         if (detail.isLive && detail.playbackUrl != null) {
                             val interactionSource = remember { MutableInteractionSource() }
+                            // Landing here with nothing focused strands the remote:
+                            // no arrow key has a starting point to move from.
+                            LaunchedEffect(detail.slug) {
+                                runCatching { watchFocusRequester.requestFocus() }
+                            }
                             Button(
                                 onClick = { onWatchLive(detail.playbackUrl) },
                                 scale = ButtonDefaults.scale(
@@ -111,6 +119,7 @@ fun ProfileScreen(
                                 interactionSource = interactionSource,
                                 modifier = Modifier
                                     .padding(top = 40.dp)
+                                    .focusRequester(watchFocusRequester)
                                     .focusBorder(interactionSource = interactionSource),
                             ) {
                                 Text("● Canlı İzle")

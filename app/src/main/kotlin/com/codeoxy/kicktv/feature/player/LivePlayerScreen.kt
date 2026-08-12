@@ -30,6 +30,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
@@ -114,6 +115,9 @@ fun LivePlayerScreen(playbackUrl: String) {
                         this.player = player
                         useController = true
                         isFocusable = true
+                        // Letterbox rather than crop: streams are not always 16:9 and
+                        // zooming to fill cuts off the corners of the broadcast.
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         requestFocus()
                     }
                 },

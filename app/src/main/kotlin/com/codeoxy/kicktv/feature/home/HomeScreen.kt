@@ -45,6 +45,16 @@ fun HomeScreen(
         }
     }
 
+    // Without this the remote lands on the rail with nothing selected in the
+    // grid, so arrow keys have nowhere to travel and the app feels frozen.
+    val firstCardFocusRequester = remember { FocusRequester() }
+    val hasItems = channels.itemCount > 0
+    LaunchedEffect(hasItems) {
+        if (hasItems) {
+            runCatching { firstCardFocusRequester.requestFocus() }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         when {
             refreshState is LoadState.Error -> {
@@ -87,7 +97,12 @@ fun HomeScreen(
                             LiveChannelCard(
                                 channel = channel,
                                 onClick = { onChannelClick(channel.slug) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (index == 0) Modifier.focusRequester(firstCardFocusRequester)
+                                        else Modifier,
+                                    ),
                             )
                         }
                     }
