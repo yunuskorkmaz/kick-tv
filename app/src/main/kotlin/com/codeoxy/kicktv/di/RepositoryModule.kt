@@ -10,6 +10,7 @@ import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.search.SearchRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
+import com.codeoxy.kicktv.data.videos.VideosRepository
 import com.codeoxy.kicktv.network.KickWebApi
 import dagger.Module
 import dagger.Provides
@@ -58,4 +59,9 @@ object RepositoryModule {
     @Singleton
     fun provideSearchRepository(webApi: KickWebApi): SearchRepository =
         SearchRepository(webApi)
+
+    @Provides
+    @Singleton
+    fun provideVideosRepository(webApi: KickWebApi): VideosRepository =
+        VideosRepository(webApi)
 }

@@ -1,8 +1,12 @@
 package com.codeoxy.kicktv.feature.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +18,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,14 +36,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.core.ui.focusBorder
+import com.codeoxy.kicktv.data.clips.Clip
+import com.codeoxy.kicktv.data.videos.Video
 
 private fun formatFollowers(count: Int): String = when {
     count >= 1_000_000 -> "%.1fM".format(count / 1_000_000f)
@@ -44,14 +57,31 @@ private fun formatFollowers(count: Int): String = when {
     else -> count.toString()
 }
 
+private fun formatDuration(totalSeconds: Int): String {
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%d:%02d".format(minutes, seconds)
+}
+
+private enum class ProfileTab(val label: String) {
+    Clips("Clip'ler"),
+    Videos("Geçmiş Yayınlar"),
+}
+
 @Composable
 fun ProfileScreen(
     slug: String,
     onWatchLive: (playbackUrl: String) -> Unit,
+    onClipClick: (String) -> Unit = {},
+    onVideoClick: (String) -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val isFavorite by viewModel.isFavorite.collectAsState()
+    val clips by viewModel.clips.collectAsState()
+    val videos by viewModel.videos.collectAsState()
     val watchFocusRequester = remember { FocusRequester() }
+    val favoriteFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(slug) { viewModel.load(slug) }
 
@@ -105,13 +135,17 @@ fun ProfileScreen(
                                 fontSize = 14.sp,
                             )
                         }
-                        if (detail.isLive && detail.playbackUrl != null) {
+                        val canWatchLive = detail.isLive && detail.playbackUrl != null
+                        // Landing here with nothing focused strands the remote: no
+                        // arrow key has a starting point to move from. Focus the
+                        // live button when there is one, else the favorite button
+                        // — a channel can be offline and still have no live button.
+                        LaunchedEffect(detail.slug, canWatchLive) {
+                            val target = if (canWatchLive) watchFocusRequester else favoriteFocusRequester
+                            runCatching { target.requestFocus() }
+                        }
+                        if (canWatchLive) {
                             val interactionSource = remember { MutableInteractionSource() }
-                            // Landing here with nothing focused strands the remote:
-                            // no arrow key has a starting point to move from.
-                            LaunchedEffect(detail.slug) {
-                                runCatching { watchFocusRequester.requestFocus() }
-                            }
                             Button(
                                 onClick = { onWatchLive(detail.playbackUrl) },
                                 scale = ButtonDefaults.scale(
@@ -130,17 +164,172 @@ fun ProfileScreen(
                                 Text("● Canlı İzle")
                             }
                         }
+                        FavoriteButton(
+                            isFavorite = isFavorite,
+                            onClick = { viewModel.toggleFavorite(detail) },
+                            modifier = Modifier
+                                .padding(top = 40.dp)
+                                .focusRequester(favoriteFocusRequester),
+                        )
                     }
                     if (detail.isLive && detail.liveTitle != null) {
                         Text(
                             detail.liveTitle,
                             color = KickColors.TextPrimary,
                             fontSize = 16.sp,
-                            modifier = Modifier.padding(horizontal = 32.dp),
+                            modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                        )
+                    }
+                    ProfileTabs(
+                        clips = clips,
+                        videos = videos,
+                        onClipClick = onClipClick,
+                        onVideoClick = onVideoClick,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteButton(
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        colors = ButtonDefaults.colors(
+            containerColor = if (isFavorite) KickColors.Accent else KickColors.Surface,
+            contentColor = if (isFavorite) KickColors.AccentText else KickColors.TextPrimary,
+            focusedContainerColor = if (isFavorite) KickColors.Accent else KickColors.SurfaceElevated,
+            focusedContentColor = if (isFavorite) KickColors.AccentText else KickColors.TextPrimary,
+        ),
+        scale = ButtonDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+            disabledScale = 1f,
+            focusedDisabledScale = 1f,
+        ),
+        modifier = modifier.focusBorder(interactionSource = interactionSource),
+    ) {
+        Text(if (isFavorite) "★ Favorilerden Çıkar" else "☆ Favorilere Ekle")
+    }
+}
+
+// A tab shows whenever its endpoint succeeded (list != null), even with zero
+// results — only a failed/undocumented-endpoint fetch (null) hides it, per
+// the design spec: failure hides the tab silently, an empty result shows an
+// empty-state message instead.
+@Composable
+private fun ProfileTabs(
+    clips: List<Clip>?,
+    videos: List<Video>?,
+    onClipClick: (String) -> Unit,
+    onVideoClick: (String) -> Unit,
+) {
+    val availableTabs = buildList {
+        if (clips != null) add(ProfileTab.Clips)
+        if (videos != null) add(ProfileTab.Videos)
+    }
+    if (availableTabs.isEmpty()) return
+
+    var selectedTab by remember(availableTabs) { mutableStateOf(availableTabs.first()) }
+
+    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+        if (availableTabs.size > 1) {
+            Row(
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                availableTabs.forEach { tab ->
+                    TabChip(
+                        label = tab.label,
+                        isSelected = tab == selectedTab,
+                        onClick = { selectedTab = tab },
+                    )
+                }
+            }
+        }
+        val selectedItemsEmpty = when (selectedTab) {
+            ProfileTab.Clips -> clips.orEmpty().isEmpty()
+            ProfileTab.Videos -> videos.orEmpty().isEmpty()
+        }
+        if (selectedItemsEmpty) {
+            EmptyState(
+                message = when (selectedTab) {
+                    ProfileTab.Clips -> "Henüz clip yok"
+                    ProfileTab.Videos -> "Henüz geçmiş yayın yok"
+                },
+                modifier = Modifier.fillMaxWidth().padding(32.dp),
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (selectedTab) {
+                    ProfileTab.Clips -> items(clips.orEmpty(), key = { it.id }) { clip ->
+                        ProfileMediaCard(
+                            title = clip.title,
+                            thumbnailUrl = clip.thumbnailUrl,
+                            subtitle = formatDuration(clip.durationSeconds),
+                            onClick = { onClipClick(clip.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    ProfileTab.Videos -> items(videos.orEmpty(), key = { it.uuid }) { video ->
+                        ProfileMediaCard(
+                            title = video.title,
+                            thumbnailUrl = video.thumbnailUrl,
+                            subtitle = formatDuration(video.durationSeconds),
+                            onClick = { onVideoClick(video.uuid) },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TabChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (isSelected) KickColors.Accent else KickColors.Surface,
+            focusedContainerColor = if (isSelected) KickColors.Accent else KickColors.SurfaceElevated,
+            pressedContainerColor = if (isSelected) KickColors.Accent else KickColors.SurfaceElevated,
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+            disabledScale = 1f,
+            focusedDisabledScale = 1f,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, KickColors.Accent),
+                shape = RoundedCornerShape(20.dp),
+            ),
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(20.dp)),
+    ) {
+        Text(
+            label,
+            color = if (isSelected) KickColors.AccentText else KickColors.TextPrimary,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
 }
