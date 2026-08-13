@@ -5,7 +5,6 @@ import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.ChatroomResponse
 import com.codeoxy.kicktv.network.dto.EmoteSetDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
-import com.codeoxy.kicktv.network.dto.LatestVideoDto
 import com.codeoxy.kicktv.network.dto.LivestreamStatusResponse
 import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
@@ -47,9 +46,6 @@ interface KickWebApi {
         @Path("channel") channel: String,
         @Query("cursor") cursor: String? = null,
     ): ChannelClipsResponse
-
-    @GET("api/v2/channels/{channel}/videos/latest")
-    suspend fun getLatestVideos(@Path("channel") channel: String): List<LatestVideoDto>
 
     @GET("api/v1/video/{uuid}")
     suspend fun getVideoDetail(@Path("uuid") uuid: String): VideoDetailDto

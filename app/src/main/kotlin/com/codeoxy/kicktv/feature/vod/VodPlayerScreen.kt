@@ -1,0 +1,343 @@
+package com.codeoxy.kicktv.feature.vod
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.tv.material3.Text
+import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.UiState
+import com.codeoxy.kicktv.data.videos.VideoSource
+import kotlinx.coroutines.delay
+
+private const val OVERLAY_HIDE_DELAY_MS = 4_000L
+private const val PROGRESS_TICK_MS = 500L
+
+@Composable
+fun VodPlayerScreen(
+    uuid: String,
+    viewModel: VodPlayerViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsState()
+
+    LaunchedEffect(uuid) { viewModel.load(uuid) }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        when (val current = state) {
+            is UiState.Loading -> Text(
+                "Yükleniyor...",
+                color = KickColors.TextSecondary,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            is UiState.Error -> ErrorState(
+                message = current.message,
+                onRetry = { viewModel.load(uuid) },
+                modifier = Modifier.align(Alignment.Center),
+            )
+            is UiState.Success -> VodPlayback(source = current.data)
+        }
+    }
+}
+
+@Composable
+private fun VodPlayback(source: VideoSource) {
+    val context = LocalContext.current
+    var hasError by remember { mutableStateOf(false) }
+    var overlayVisible by remember { mutableStateOf(true) }
+    var isPlaying by remember { mutableStateOf(true) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    // Shown briefly next to the scrubber so the accelerating step is
+    // visible while the user holds down a direction.
+    var lastSeekLabel by remember { mutableStateOf<String?>(null) }
+
+    val player = remember(source.hlsUrl) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(source.hlsUrl))
+            prepare()
+            playWhenReady = true
+        }
+    }
+
+    val progressiveSeek = remember(source.hlsUrl) {
+        ProgressiveSeek(nowMs = { System.currentTimeMillis() })
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                hasError = true
+            }
+
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+        }
+        player.addListener(listener)
+        // Keyed on `player`, not Unit: a new source would build a new player,
+        // and a Unit-keyed effect would keep holding — and later release —
+        // the wrong one.
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+
+    // Poll rather than listen: Media3 has no per-frame position callback,
+    // and twice a second is enough for a scrubber. Only runs while the
+    // overlay is up — nothing reads the position otherwise.
+    LaunchedEffect(player, overlayVisible) {
+        while (overlayVisible) {
+            positionMs = player.currentPosition
+            durationMs = player.duration.coerceAtLeast(0L)
+            delay(PROGRESS_TICK_MS)
+        }
+    }
+
+    LaunchedEffect(overlayVisible, isPlaying) {
+        // Keep the controls up while paused — that's when the user is most
+        // likely reading them.
+        if (overlayVisible && isPlaying) {
+            delay(OVERLAY_HIDE_DELAY_MS)
+            overlayVisible = false
+        }
+    }
+
+    LaunchedEffect(lastSeekLabel) {
+        if (lastSeekLabel != null) {
+            delay(1_200)
+            lastSeekLabel = null
+        }
+    }
+
+    BackHandler(enabled = overlayVisible) { overlayVisible = false }
+
+    // ErrorState focuses its own retry button while an error is showing, so
+    // this only has to cover the non-error case — including the moment the
+    // error clears, when the retry button (the current focus owner) leaves
+    // composition and would otherwise strand the remote with nothing focused.
+    val screenFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(hasError) {
+        if (!hasError) {
+            runCatching { screenFocusRequester.requestFocus() }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .focusRequester(screenFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                // Every KeyDown counts, including the OS-generated repeats of
+                // a held D-pad direction — holding the key is meant to drive
+                // the acceleration, same as tapping quickly.
+                if (hasError || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionRight -> {
+                        lastSeekLabel = player.seekBy(progressiveSeek, direction = 1)
+                        overlayVisible = true
+                        true
+                    }
+                    Key.DirectionLeft -> {
+                        lastSeekLabel = player.seekBy(progressiveSeek, direction = -1)
+                        overlayVisible = true
+                        true
+                    }
+                    Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
+                        if (player.isPlaying) player.pause() else player.play()
+                        // A play/pause press ends the seek run, so the next
+                        // arrow starts back at the smallest step.
+                        progressiveSeek.reset()
+                        overlayVisible = true
+                        true
+                    }
+                    Key.DirectionUp, Key.DirectionDown -> {
+                        overlayVisible = true
+                        true
+                    }
+                    else -> false
+                }
+            }
+            // Mouse/touch tap (emulator testing) also reveals the overlay.
+            .pointerInput(hasError) {
+                detectTapGestures { if (!hasError) overlayVisible = true }
+            },
+    ) {
+        if (hasError) {
+            ErrorState(
+                message = "Kayıt oynatılamadı",
+                onRetry = {
+                    hasError = false
+                    player.prepare()
+                    player.play()
+                },
+                modifier = Modifier.align(Alignment.Center),
+            )
+        } else {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = {
+                    PlayerView(context).apply {
+                        this.player = player
+                        // The overlay is ours; the built-in controller would
+                        // fight it for D-pad focus.
+                        useController = false
+                        isFocusable = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                },
+            )
+            if (overlayVisible) {
+                VodControlsOverlay(
+                    title = source.title,
+                    isPlaying = isPlaying,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    seekLabel = lastSeekLabel,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodControlsOverlay(
+    title: String,
+    isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    seekLabel: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))),
+            )
+            .padding(horizontal = 32.dp)
+            .padding(top = 48.dp, bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            title,
+            color = KickColors.TextPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        ScrubberBar(positionMs = positionMs, durationMs = durationMs)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (isPlaying) "❚❚ Duraklat (OK)" else "▶ Oynat (OK)",
+                color = KickColors.TextSecondary,
+                fontSize = 12.sp,
+            )
+            Text(
+                "${formatTime(positionMs)} / ${formatTime(durationMs)}",
+                color = KickColors.TextSecondary,
+                fontSize = 12.sp,
+            )
+            seekLabel?.let {
+                Text(it, color = KickColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrubberBar(positionMs: Long, durationMs: Long) {
+    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(KickColors.SurfaceElevated),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(KickColors.Accent),
+        )
+    }
+}
+
+/**
+ * Applies the next accelerating step and returns the label to flash on
+ * screen. Clamps to the media bounds: seeking past the end would otherwise
+ * strand the player at a position it can't buffer.
+ */
+private fun Player.seekBy(progressiveSeek: ProgressiveSeek, direction: Int): String {
+    val stepSeconds = progressiveSeek.nextSeekSeconds(direction)
+    seekTo(clampSeekTarget(currentPosition + stepSeconds * 1000L, duration))
+    val step = progressiveSeek.currentStepSeconds()
+    return if (direction > 0) "+${step}sn" else "-${step}sn"
+}
+
+private fun formatTime(ms: Long): String {
+    if (ms <= 0) return "0:00"
+    val totalSeconds = ms / 1000
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}

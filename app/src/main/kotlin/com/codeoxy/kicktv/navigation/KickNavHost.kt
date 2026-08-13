@@ -23,13 +23,17 @@ import com.codeoxy.kicktv.feature.player.LivePlayerScreen
 import com.codeoxy.kicktv.feature.profile.ProfileScreen
 import com.codeoxy.kicktv.feature.search.SearchScreen
 import com.codeoxy.kicktv.feature.settings.SettingsScreen
+import com.codeoxy.kicktv.feature.vod.VodPlayerScreen
 
 @Composable
 fun KickNavHost() {
     val navController: NavHostController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val isPlayerRoute = currentRoute?.startsWith("live/") == true
+    // Both players run full-screen; the rail would steal D-pad focus from
+    // the playback controls.
+    val isPlayerRoute = currentRoute?.startsWith("live/") == true ||
+        currentRoute?.startsWith("vod/") == true
 
     // Bumped when the rail's Home is pressed while Home is already showing —
     // HomeScreen treats each bump as a refresh request.
@@ -108,10 +112,17 @@ fun KickNavHost() {
             composable(Destination.Settings.route) {
                 SettingsScreen()
             }
+            composable(Destination.VodPlayer.route) { entry ->
+                val uuid = entry.arguments?.getString("uuid").orEmpty()
+                VodPlayerScreen(uuid = uuid)
+            }
             composable(Destination.Profile.route) { entry ->
                 val slug = entry.arguments?.getString("slug").orEmpty()
                 ProfileScreen(
                     slug = slug,
+                    onVideoClick = { uuid ->
+                        navController.navigate(Destination.VodPlayer.createRoute(uuid))
+                    },
                     onWatchLive = {
                         // Coming from this channel's own player? Just go back to it
                         // instead of stacking a second copy.

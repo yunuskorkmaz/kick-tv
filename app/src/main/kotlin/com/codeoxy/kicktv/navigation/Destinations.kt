@@ -17,4 +17,8 @@ sealed class Destination(val route: String) {
     data object LivePlayer : Destination("live/{slug}") {
         fun createRoute(slug: String) = "live/$slug"
     }
+    // Same reasoning: the VOD player resolves its own source from the uuid.
+    data object VodPlayer : Destination("vod/{uuid}") {
+        fun createRoute(uuid: String) = "vod/$uuid"
+    }
 }

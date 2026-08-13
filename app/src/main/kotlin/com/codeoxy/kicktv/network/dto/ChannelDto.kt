@@ -12,6 +12,9 @@ data class ChannelDto(
     val user: ChannelUserDto? = null,
     val banner_image: BannerImageDto? = null,
     val livestream: LivestreamStatusDto? = null,
+    // Past broadcasts (VODs) ride along on the channel payload — there is no
+    // working standalone VOD-list endpoint (verified 2026-08-13).
+    val previous_livestreams: List<PreviousLivestreamDto> = emptyList(),
 )
 
 @Serializable
