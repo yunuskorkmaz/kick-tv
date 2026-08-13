@@ -1,6 +1,5 @@
 package com.codeoxy.kicktv.network
 
-import com.codeoxy.kicktv.network.dto.CategoryDto
 import com.codeoxy.kicktv.network.dto.ChannelClipsResponse
 import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.ChatroomDto
@@ -9,6 +8,7 @@ import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
 import com.codeoxy.kicktv.network.dto.LatestVideoDto
 import com.codeoxy.kicktv.network.dto.LivestreamStatusResponse
 import com.codeoxy.kicktv.network.dto.SearchResponse
+import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
 import com.codeoxy.kicktv.network.dto.VideoDetailDto
 import retrofit2.http.GET
 import retrofit2.http.Path
@@ -24,11 +24,23 @@ interface KickWebApi {
     @GET("api/v1/channels/{slug}")
     suspend fun getChannel(@Path("slug") slug: String): ChannelDto
 
-    @GET("api/v1/categories")
-    suspend fun getCategories(): List<CategoryDto>
+    // /api/v1/categories returns only the 6 top-level groups (Games, IRL, ...)
+    // with no banner/viewer data — the browsable, card-friendly list the
+    // design spec means by "kategoriler" is /api/v1/subcategories (verified
+    // 2026-08-13: Laravel-paginated, item has slug/name/viewers/banner).
+    @GET("api/v1/subcategories")
+    suspend fun getSubcategories(@Query("page") page: Int = 1): SubcategoriesResponse
 
-    @GET("api/v1/categories/{slug}")
-    suspend fun getCategory(@Path("slug") slug: String): CategoryDto
+    // Live channels within a category reuse the featured-livestreams feed
+    // filtered by subcategory slug (verified 2026-08-13: same Laravel-paginated
+    // FeaturedLivestreamsResponse shape) — no separate category-detail-with-
+    // livestreams endpoint exists.
+    @GET("stream/featured-livestreams/{lang}")
+    suspend fun getCategoryLivestreams(
+        @Path("lang") lang: String = "tr",
+        @Query("subcategory") subcategory: String,
+        @Query("page") page: Int = 1,
+    ): FeaturedLivestreamsResponse
 
     @GET("api/v2/channels/{channel}/clips")
     suspend fun getChannelClips(

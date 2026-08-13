@@ -31,7 +31,9 @@ class ChannelsRepository @Inject constructor(
     }
 }
 
-private fun LivestreamDto.toDomain() = LiveChannel(
+// Internal (not private) — reused by CategoriesRepository, which maps the
+// same featured-livestreams shape filtered by subcategory.
+internal fun LivestreamDto.toDomain() = LiveChannel(
     slug = channel?.slug ?: slug,
     title = session_title,
     viewerCount = viewer_count,

@@ -13,6 +13,7 @@ import com.codeoxy.kicktv.network.dto.LatestVideoDto
 import com.codeoxy.kicktv.network.dto.LivestreamDto
 import com.codeoxy.kicktv.network.dto.LivestreamStatusResponse
 import com.codeoxy.kicktv.network.dto.SearchResponse
+import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
 import com.codeoxy.kicktv.network.dto.ThumbnailDto
 import com.codeoxy.kicktv.network.dto.VideoDetailDto
 import kotlinx.coroutines.test.runTest
@@ -38,9 +39,11 @@ private class FakeWebApi(
         return channelDto!!
     }
 
-    override suspend fun getCategories(): List<CategoryDto> = throw UnsupportedOperationException()
+    override suspend fun getSubcategories(page: Int): SubcategoriesResponse =
+        throw UnsupportedOperationException()
 
-    override suspend fun getCategory(slug: String): CategoryDto = throw UnsupportedOperationException()
+    override suspend fun getCategoryLivestreams(lang: String, subcategory: String, page: Int): FeaturedLivestreamsResponse =
+        throw UnsupportedOperationException()
 
     override suspend fun getChannelClips(channel: String, cursor: String?): ChannelClipsResponse =
         throw UnsupportedOperationException()

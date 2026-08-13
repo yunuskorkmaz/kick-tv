@@ -1,0 +1,92 @@
+package com.codeoxy.kicktv.feature.categories
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
+import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.EmptyState
+import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.feature.home.LiveChannelCard
+
+// Reuses the Home card component per the design spec — a category's live
+// grid is the same card, just filtered by subcategory slug.
+@Composable
+fun CategoryDetailScreen(
+    slug: String,
+    onChannelClick: (String) -> Unit,
+    viewModel: CategoryDetailViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(slug) { viewModel.load(slug) }
+
+    val channels = viewModel.liveChannels.collectAsLazyPagingItems()
+    val refreshState = channels.loadState.refresh
+
+    val firstCardFocusRequester = remember { FocusRequester() }
+    val hasItems = channels.itemCount > 0
+    val showsError = refreshState is LoadState.Error
+    LaunchedEffect(hasItems, showsError) {
+        if (hasItems && !showsError) {
+            runCatching { firstCardFocusRequester.requestFocus() }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(KickColors.Background)) {
+        when {
+            refreshState is LoadState.Error -> {
+                ErrorState(
+                    message = "Yayınlar yüklenemedi",
+                    onRetry = { channels.retry() },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            refreshState is LoadState.NotLoading && channels.itemCount == 0 -> {
+                EmptyState(
+                    "Bu kategoride canlı yayın yok",
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(5),
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(count = channels.itemCount, key = channels.itemKey { it.slug }) { index ->
+                        val channel = channels[index]
+                        if (channel != null) {
+                            LiveChannelCard(
+                                channel = channel,
+                                onClick = { onChannelClick(channel.slug) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (index == 0) Modifier.focusRequester(firstCardFocusRequester)
+                                        else Modifier,
+                                    ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

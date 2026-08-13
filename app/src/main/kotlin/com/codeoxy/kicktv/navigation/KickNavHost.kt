@@ -16,6 +16,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.feature.categories.CategoriesScreen
+import com.codeoxy.kicktv.feature.categories.CategoryDetailScreen
 import com.codeoxy.kicktv.feature.favorites.FavoritesScreen
 import com.codeoxy.kicktv.feature.home.HomeScreen
 import com.codeoxy.kicktv.feature.player.LivePlayerScreen
@@ -68,7 +69,20 @@ fun KickNavHost() {
                 )
             }
             composable(Destination.Categories.route) {
-                CategoriesScreen()
+                CategoriesScreen(
+                    onCategoryClick = { slug ->
+                        navController.navigate(Destination.CategoryDetail.createRoute(slug))
+                    },
+                )
+            }
+            composable(Destination.CategoryDetail.route) { entry ->
+                val slug = entry.arguments?.getString("slug").orEmpty()
+                CategoryDetailScreen(
+                    slug = slug,
+                    onChannelClick = { channelSlug ->
+                        navController.navigate(Destination.LivePlayer.createRoute(channelSlug))
+                    },
+                )
             }
             composable(Destination.Favorites.route) {
                 FavoritesScreen()

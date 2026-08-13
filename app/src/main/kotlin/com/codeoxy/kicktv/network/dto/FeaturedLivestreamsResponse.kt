@@ -24,16 +24,10 @@ data class ThumbnailDto(
     val src: String? = null,
 )
 
-// Serves both the embedded livestream category (name only) and the
-// /api/v1/categories catalog payload. Undocumented endpoint — fields
-// nullable/defaulted so a shape change degrades instead of crashing.
+// The category embedded in a livestream entry — name only.
 @Serializable
 data class CategoryDto(
     val name: String = "",
-    val slug: String? = null,
-    val icon: String? = null,
-    val viewers: Int = 0,
-    val banner: BannerImageDto? = null,
 )
 
 @Serializable
