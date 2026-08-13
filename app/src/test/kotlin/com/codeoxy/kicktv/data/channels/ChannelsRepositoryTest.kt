@@ -6,9 +6,15 @@ import com.codeoxy.kicktv.network.dto.ChannelClipsResponse
 import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.ChannelSummaryDto
 import com.codeoxy.kicktv.network.dto.ChannelUserDto
+import com.codeoxy.kicktv.network.dto.ChatroomDto
+import com.codeoxy.kicktv.network.dto.EmoteSetDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
+import com.codeoxy.kicktv.network.dto.LatestVideoDto
 import com.codeoxy.kicktv.network.dto.LivestreamDto
+import com.codeoxy.kicktv.network.dto.LivestreamStatusResponse
+import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.ThumbnailDto
+import com.codeoxy.kicktv.network.dto.VideoDetailDto
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +43,24 @@ private class FakeWebApi(
     override suspend fun getCategory(slug: String): CategoryDto = throw UnsupportedOperationException()
 
     override suspend fun getChannelClips(channel: String, cursor: String?): ChannelClipsResponse =
+        throw UnsupportedOperationException()
+
+    override suspend fun getLatestVideos(channel: String): List<LatestVideoDto> =
+        throw UnsupportedOperationException()
+
+    override suspend fun getVideoDetail(uuid: String): VideoDetailDto =
+        throw UnsupportedOperationException()
+
+    override suspend fun search(query: String): SearchResponse =
+        throw UnsupportedOperationException()
+
+    override suspend fun getChannelEmotes(channel: String): List<EmoteSetDto> =
+        throw UnsupportedOperationException()
+
+    override suspend fun getLivestreamStatus(channel: String): LivestreamStatusResponse =
+        throw UnsupportedOperationException()
+
+    override suspend fun getChatroom(channel: String): ChatroomDto =
         throw UnsupportedOperationException()
 }
 
