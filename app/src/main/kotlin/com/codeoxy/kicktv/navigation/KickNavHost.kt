@@ -85,7 +85,18 @@ fun KickNavHost() {
                 )
             }
             composable(Destination.Favorites.route) {
-                FavoritesScreen()
+                FavoritesScreen(
+                    onChannelClick = { slug ->
+                        navController.navigate(Destination.LivePlayer.createRoute(slug))
+                    },
+                    onBrowseLive = {
+                        navController.navigate(Destination.Home.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
             }
             composable(Destination.Search.route) {
                 SearchScreen()

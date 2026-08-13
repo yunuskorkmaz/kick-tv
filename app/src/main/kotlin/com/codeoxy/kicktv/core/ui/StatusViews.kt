@@ -46,3 +46,32 @@ fun ErrorState(
 fun EmptyState(message: String, modifier: Modifier = Modifier) {
     Text(message, color = KickColors.TextSecondary, modifier = modifier)
 }
+
+/**
+ * Empty state with a way out — e.g. Favorites with nothing in it yet. The
+ * action button grabs focus on appearance, same reasoning as [ErrorState].
+ */
+@Composable
+fun EmptyState(
+    message: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val actionFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { actionFocusRequester.requestFocus() }
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(message, color = KickColors.TextSecondary)
+        TvTextButton(
+            text = actionLabel,
+            onClick = onAction,
+            modifier = Modifier.focusRequester(actionFocusRequester),
+        )
+    }
+}
