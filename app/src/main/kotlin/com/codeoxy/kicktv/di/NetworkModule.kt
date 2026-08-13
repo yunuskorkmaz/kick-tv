@@ -28,14 +28,16 @@ object NetworkModule {
 
     // coerceInputValues: undocumented endpoints may send explicit nulls for
     // fields we model as non-null-with-default — coerce instead of throwing.
-    private val json = Json {
+    @Provides
+    @Singleton
+    fun provideJson(): Json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
     }
 
     @Provides
     @Singleton
-    fun provideKickWebApi(client: OkHttpClient): KickWebApi =
+    fun provideKickWebApi(client: OkHttpClient, json: Json): KickWebApi =
         Retrofit.Builder()
             .baseUrl(WEB_BASE_URL)
             .client(client)

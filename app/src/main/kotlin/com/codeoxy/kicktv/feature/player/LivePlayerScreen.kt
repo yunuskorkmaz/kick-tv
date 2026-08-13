@@ -66,12 +66,12 @@ import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.channels.ChannelDetail
+import com.codeoxy.kicktv.data.chat.ChatMessage
 import com.codeoxy.kicktv.feature.profile.ProfileViewModel
 import kotlinx.coroutines.delay
 
 private const val OVERLAY_HIDE_DELAY_MS = 5_000L
 private const val VIEWER_POLL_INTERVAL_MS = 30_000L
-private val CHAT_PANEL_WIDTH = 280.dp
 
 @Composable
 fun LivePlayerScreen(
@@ -85,6 +85,8 @@ fun LivePlayerScreen(
     val state by viewModel.state.collectAsState()
     val polledViewerCount by viewModel.liveViewerCount.collectAsState()
     val chatEnabledByDefault by playerViewModel.chatEnabledByDefault.collectAsState()
+    val chatMessages by playerViewModel.messages.collectAsState()
+    val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
 
     LaunchedEffect(slug) { viewModel.load(slug) }
     // Keep the overlay's viewer count current while the stream plays.
@@ -93,6 +95,12 @@ fun LivePlayerScreen(
             delay(VIEWER_POLL_INTERVAL_MS)
             viewModel.refreshViewerCount(slug)
         }
+    }
+    // The chat socket lives exactly as long as this screen does, per the
+    // design spec — opened here, closed when the screen leaves composition.
+    DisposableEffect(slug) {
+        playerViewModel.connectChat(slug)
+        onDispose { playerViewModel.disconnectChat() }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -116,6 +124,8 @@ fun LivePlayerScreen(
                         detail = detail,
                         viewerCount = polledViewerCount ?: detail.liveViewerCount,
                         chatEnabledByDefault = chatEnabledByDefault ?: false,
+                        chatMessages = chatMessages,
+                        emoteUrlsByName = emoteUrlsByName,
                         onOpenProfile = onOpenProfile,
                     )
                 } else {
@@ -135,6 +145,8 @@ private fun LivePlayback(
     detail: ChannelDetail,
     viewerCount: Int,
     chatEnabledByDefault: Boolean,
+    chatMessages: List<ChatMessage>,
+    emoteUrlsByName: Map<String, String>,
     onOpenProfile: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -284,6 +296,8 @@ private fun LivePlayback(
             // under the panel.
             ChatPanel(
                 isVisible = isChatVisible,
+                messages = chatMessages,
+                emoteUrlsByName = emoteUrlsByName,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
             if (overlayVisible) {
@@ -445,24 +459,3 @@ private fun ChatToggleButton(isChatVisible: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * Right-side sliding panel for the chat overlay. Currently a placeholder —
- * no Pusher connection or message list yet, that's a separate task per the
- * design spec. This establishes where the message list will render and the
- * open/closed state it will read from Ayarlar's default.
- */
-@Composable
-private fun ChatPanel(isVisible: Boolean, modifier: Modifier = Modifier) {
-    if (!isVisible) return
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(CHAT_PANEL_WIDTH)
-            .background(KickColors.SurfaceElevated.copy(alpha = 0.95f)),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Sohbet yakında", color = KickColors.TextSecondary, fontSize = 13.sp)
-        }
-    }
-}

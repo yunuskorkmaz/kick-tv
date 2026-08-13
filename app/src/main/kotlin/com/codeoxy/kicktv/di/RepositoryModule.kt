@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.codeoxy.kicktv.data.categories.CategoriesRepository
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
+import com.codeoxy.kicktv.data.chat.ChatRepository
 import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.search.SearchRepository
@@ -17,6 +18,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -64,4 +67,12 @@ object RepositoryModule {
     @Singleton
     fun provideVideosRepository(webApi: KickWebApi): VideosRepository =
         VideosRepository(webApi)
+
+    @Provides
+    @Singleton
+    fun provideChatRepository(
+        webApi: KickWebApi,
+        okHttpClient: OkHttpClient,
+        json: Json,
+    ): ChatRepository = ChatRepository(webApi, okHttpClient, json)
 }
