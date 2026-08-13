@@ -8,6 +8,7 @@ import com.codeoxy.kicktv.data.categories.CategoriesRepository
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
+import com.codeoxy.kicktv.data.search.SearchRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import com.codeoxy.kicktv.network.KickWebApi
 import dagger.Module
@@ -52,4 +53,9 @@ object RepositoryModule {
     @Singleton
     fun provideSettingsRepository(dataStore: DataStore<Preferences>): SettingsRepository =
         SettingsRepository(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideSearchRepository(webApi: KickWebApi): SearchRepository =
+        SearchRepository(webApi)
 }

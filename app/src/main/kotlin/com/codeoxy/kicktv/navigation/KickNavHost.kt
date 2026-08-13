@@ -99,7 +99,11 @@ fun KickNavHost() {
                 )
             }
             composable(Destination.Search.route) {
-                SearchScreen()
+                SearchScreen(
+                    onChannelClick = { slug ->
+                        navController.navigate(Destination.Profile.createRoute(slug))
+                    },
+                )
             }
             composable(Destination.Settings.route) {
                 SettingsScreen()
