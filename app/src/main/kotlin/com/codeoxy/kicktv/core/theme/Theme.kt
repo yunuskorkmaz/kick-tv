@@ -16,6 +16,7 @@ private val KickColorScheme = darkColorScheme(
 fun KickTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = KickColorScheme,
+        typography = KickTypography,
         content = content,
     )
 }
