@@ -39,6 +39,16 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `toggleChatEnabledByDefault flips the stored value`() = runTest {
+        // Starts at the default of true, so the first toggle turns it off.
+        repo.toggleChatEnabledByDefault()
+        assertEquals(false, repo.settings.first().chatEnabledByDefault)
+
+        repo.toggleChatEnabledByDefault()
+        assertEquals(true, repo.settings.first().chatEnabledByDefault)
+    }
+
+    @Test
     fun `setFavoritesSortOrder persists the choice`() = runTest {
         repo.setFavoritesSortOrder(FavoritesSortOrder.ALPHABETICAL)
 

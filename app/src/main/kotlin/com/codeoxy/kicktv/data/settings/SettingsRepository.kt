@@ -36,6 +36,17 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[CHAT_ENABLED_BY_DEFAULT] = enabled }
     }
 
+    /**
+     * Flips the stored value rather than a value the caller read earlier —
+     * a press before the first DataStore emission would otherwise toggle
+     * against the seeded default and write the wrong direction.
+     */
+    suspend fun toggleChatEnabledByDefault() {
+        dataStore.edit { prefs ->
+            prefs[CHAT_ENABLED_BY_DEFAULT] = !(prefs[CHAT_ENABLED_BY_DEFAULT] ?: true)
+        }
+    }
+
     suspend fun setFavoritesSortOrder(order: FavoritesSortOrder) {
         dataStore.edit { it[FAVORITES_SORT_ORDER] = order.name }
     }

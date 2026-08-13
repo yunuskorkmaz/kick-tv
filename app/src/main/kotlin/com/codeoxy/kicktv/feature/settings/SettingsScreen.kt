@@ -1,21 +1,176 @@
 package com.codeoxy.kicktv.feature.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
-import com.codeoxy.kicktv.core.ui.EmptyState
+import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
 
-// Stub — app settings (playback/quality defaults, about) land in a later task.
 @Composable
-fun SettingsScreen() {
-    Box(Modifier.fillMaxSize().background(KickColors.Background)) {
-        EmptyState(
-            "Ayarlar yakında",
-            modifier = Modifier.align(Alignment.Center),
+fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+    val settings by viewModel.settings.collectAsState()
+
+    // Without this the remote lands on the rail with nothing selected here,
+    // so arrow keys have nowhere to travel and the screen feels frozen.
+    val firstRowFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { firstRowFocusRequester.requestFocus() }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KickColors.Background)
+            .padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Text(
+            "Ayarlar",
+            color = KickColors.TextPrimary,
+            style = MaterialTheme.typography.headlineMedium,
         )
+
+        SettingSection(title = "Sohbet") {
+            SettingRow(
+                label = "Canlı yayında sohbeti otomatik aç",
+                value = if (settings.chatEnabledByDefault) "Açık" else "Kapalı",
+                onClick = { viewModel.toggleChatEnabledByDefault() },
+                modifier = Modifier.focusRequester(firstRowFocusRequester),
+            )
+        }
+
+        SettingSection(title = "Favoriler") {
+            FavoritesSortOrder.entries.forEach { order ->
+                val isSelected = settings.favoritesSortOrder == order
+                SettingRow(
+                    // Unselected rows still show a marker, so it reads as a
+                    // pick-one group rather than a lone highlighted row.
+                    label = order.label(),
+                    value = if (isSelected) "● Seçili" else "○",
+                    isSelected = isSelected,
+                    onClick = { viewModel.setFavoritesSortOrder(order) },
+                )
+            }
+        }
+    }
+}
+
+private fun FavoritesSortOrder.label(): String = when (this) {
+    FavoritesSortOrder.LIVE_FIRST -> "Önce canlı olanlar"
+    FavoritesSortOrder.ALPHABETICAL -> "Alfabetik"
+}
+
+@Composable
+private fun SettingSection(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            color = KickColors.TextSecondary,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SettingRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused = interactionSource.collectIsFocusedAsState().value
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = KickColors.Surface,
+            focusedContainerColor = KickColors.SurfaceElevated,
+            pressedContainerColor = KickColors.SurfaceElevated,
+        ),
+        // No scale on focus — border + glow only, per the low-RAM performance constraint.
+        scale = ClickableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+            disabledScale = 1f,
+            focusedDisabledScale = 1f,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, KickColors.Accent),
+                shape = RoundedCornerShape(8.dp),
+            ),
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        modifier = modifier
+            .widthIn(max = 620.dp)
+            .fillMaxWidth()
+            .drawBehind {
+                if (isFocused) {
+                    drawRoundRect(
+                        color = KickColors.Accent.copy(alpha = 0.25f),
+                        cornerRadius = CornerRadius(12.dp.toPx()),
+                        style = Stroke(width = 2.dp.toPx()),
+                    )
+                }
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                // tv-material swallows touch, so the tap handler sits on the
+                // content, which sees the pointer first — keeps mouse clicks
+                // working on emulator.
+                .pointerInput(Unit) { detectTapGestures { onClick() } }
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label,
+                color = KickColors.TextPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (value.isNotEmpty()) {
+                Text(
+                    value,
+                    color = if (isSelected) KickColors.Accent else KickColors.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
     }
 }
