@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -69,6 +71,7 @@ import kotlinx.coroutines.delay
 
 private const val OVERLAY_HIDE_DELAY_MS = 5_000L
 private const val VIEWER_POLL_INTERVAL_MS = 30_000L
+private val CHAT_PANEL_WIDTH = 280.dp
 
 @Composable
 fun LivePlayerScreen(
@@ -77,9 +80,11 @@ fun LivePlayerScreen(
     // Same data need as the profile screen (channel detail by slug), so the
     // same ViewModel serves both; each nav entry gets its own instance.
     viewModel: ProfileViewModel = hiltViewModel(),
+    playerViewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val polledViewerCount by viewModel.liveViewerCount.collectAsState()
+    val chatEnabledByDefault by playerViewModel.chatEnabledByDefault.collectAsState()
 
     LaunchedEffect(slug) { viewModel.load(slug) }
     // Keep the overlay's viewer count current while the stream plays.
@@ -105,9 +110,12 @@ fun LivePlayerScreen(
             is UiState.Success -> {
                 val detail = current.data
                 if (detail.playbackUrl != null) {
+                    // null while the setting is still loading — default the
+                    // panel closed rather than flashing it open then shut.
                     LivePlayback(
                         detail = detail,
                         viewerCount = polledViewerCount ?: detail.liveViewerCount,
+                        chatEnabledByDefault = chatEnabledByDefault ?: false,
                         onOpenProfile = onOpenProfile,
                     )
                 } else {
@@ -126,11 +134,16 @@ fun LivePlayerScreen(
 private fun LivePlayback(
     detail: ChannelDetail,
     viewerCount: Int,
+    chatEnabledByDefault: Boolean,
     onOpenProfile: () -> Unit,
 ) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(false) }
+    // Integration point for the chat overlay task: state + a place on
+    // screen. No Pusher connection or message list yet — this is UI
+    // scaffolding only, filled in when chat lands.
+    var isChatVisible by remember(chatEnabledByDefault) { mutableStateOf(chatEnabledByDefault) }
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -182,7 +195,10 @@ private fun LivePlayback(
             overlayVisible = false
         }
     }
-    BackHandler(enabled = overlayVisible) { overlayVisible = false }
+    // Back closes the chat panel first (if open), then the info overlay,
+    // before it ever exits the screen.
+    BackHandler(enabled = isChatVisible) { isChatVisible = false }
+    BackHandler(enabled = overlayVisible && !isChatVisible) { overlayVisible = false }
 
     val profileFocusRequester = remember { FocusRequester() }
     val screenFocusRequester = remember { FocusRequester() }
@@ -262,6 +278,14 @@ private fun LivePlayback(
                     }
                 },
             )
+            // Composed before the overlay Row so the chat panel's own
+            // Surface sits behind it in z-order — the overlay (and its chat
+            // toggle button) must stay on top and reachable, not hidden
+            // under the panel.
+            ChatPanel(
+                isVisible = isChatVisible,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
             if (overlayVisible) {
                 // YouTube-style bottom sheet: avatar (select → profile) next to
                 // channel info, rising out of a bottom gradient.
@@ -274,6 +298,9 @@ private fun LivePlayback(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
                             ),
                         )
+                        // Leave room for the chat panel so the toggle button
+                        // (and the rest of this row) isn't drawn underneath it.
+                        .padding(end = if (isChatVisible) CHAT_PANEL_WIDTH else 0.dp)
                         .padding(horizontal = 32.dp)
                         .padding(top = 48.dp, bottom = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -368,8 +395,74 @@ private fun LivePlayback(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                    ChatToggleButton(
+                        isChatVisible = isChatVisible,
+                        onClick = { isChatVisible = !isChatVisible },
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChatToggleButton(isChatVisible: Boolean, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
+            focusedContainerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
+            pressedContainerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+            disabledScale = 1f,
+            focusedDisabledScale = 1f,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            // Active state's container is already Accent — an Accent focus
+            // border on top of it would be invisible, so focus uses the
+            // opposite-contrast color there instead.
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, if (isChatVisible) KickColors.TextPrimary else KickColors.Accent),
+                shape = RoundedCornerShape(8.dp),
+            ),
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        modifier = Modifier.pointerInput(Unit) { detectTapGestures { onClick() } },
+    ) {
+        Text(
+            "Chat",
+            color = if (isChatVisible) KickColors.AccentText else KickColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/**
+ * Right-side sliding panel for the chat overlay. Currently a placeholder —
+ * no Pusher connection or message list yet, that's a separate task per the
+ * design spec. This establishes where the message list will render and the
+ * open/closed state it will read from Ayarlar's default.
+ */
+@Composable
+private fun ChatPanel(isVisible: Boolean, modifier: Modifier = Modifier) {
+    if (!isVisible) return
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(CHAT_PANEL_WIDTH)
+            .background(KickColors.SurfaceElevated.copy(alpha = 0.95f)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Sohbet yakında", color = KickColors.TextSecondary, fontSize = 13.sp)
         }
     }
 }
