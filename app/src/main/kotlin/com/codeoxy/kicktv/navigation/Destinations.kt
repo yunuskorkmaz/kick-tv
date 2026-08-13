@@ -21,4 +21,7 @@ sealed class Destination(val route: String) {
     data object VodPlayer : Destination("vod/{uuid}") {
         fun createRoute(uuid: String) = "vod/$uuid"
     }
+    data object ClipPlayer : Destination("clip/{clipId}") {
+        fun createRoute(clipId: String) = "clip/$clipId"
+    }
 }

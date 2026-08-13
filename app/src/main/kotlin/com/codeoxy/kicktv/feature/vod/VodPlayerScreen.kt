@@ -155,7 +155,9 @@ private fun VodPlayback(source: VideoSource) {
         }
     }
 
-    BackHandler(enabled = overlayVisible) { overlayVisible = false }
+    // Not armed during an error: the overlay isn't rendered then, and a
+    // Back press that only flipped an invisible flag would look ignored.
+    BackHandler(enabled = overlayVisible && !hasError) { overlayVisible = false }
 
     // ErrorState focuses its own retry button while an error is showing, so
     // this only has to cover the non-error case — including the moment the

@@ -17,6 +17,7 @@ import androidx.navigation.compose.rememberNavController
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.feature.categories.CategoriesScreen
 import com.codeoxy.kicktv.feature.categories.CategoryDetailScreen
+import com.codeoxy.kicktv.feature.clip.ClipPlayerScreen
 import com.codeoxy.kicktv.feature.favorites.FavoritesScreen
 import com.codeoxy.kicktv.feature.home.HomeScreen
 import com.codeoxy.kicktv.feature.player.LivePlayerScreen
@@ -33,7 +34,8 @@ fun KickNavHost() {
     // Both players run full-screen; the rail would steal D-pad focus from
     // the playback controls.
     val isPlayerRoute = currentRoute?.startsWith("live/") == true ||
-        currentRoute?.startsWith("vod/") == true
+        currentRoute?.startsWith("vod/") == true ||
+        currentRoute?.startsWith("clip/") == true
 
     // Bumped when the rail's Home is pressed while Home is already showing —
     // HomeScreen treats each bump as a refresh request.
@@ -116,12 +118,19 @@ fun KickNavHost() {
                 val uuid = entry.arguments?.getString("uuid").orEmpty()
                 VodPlayerScreen(uuid = uuid)
             }
+            composable(Destination.ClipPlayer.route) { entry ->
+                val clipId = entry.arguments?.getString("clipId").orEmpty()
+                ClipPlayerScreen(clipId = clipId)
+            }
             composable(Destination.Profile.route) { entry ->
                 val slug = entry.arguments?.getString("slug").orEmpty()
                 ProfileScreen(
                     slug = slug,
                     onVideoClick = { uuid ->
                         navController.navigate(Destination.VodPlayer.createRoute(uuid))
+                    },
+                    onClipClick = { clipId ->
+                        navController.navigate(Destination.ClipPlayer.createRoute(clipId))
                     },
                     onWatchLive = {
                         // Coming from this channel's own player? Just go back to it

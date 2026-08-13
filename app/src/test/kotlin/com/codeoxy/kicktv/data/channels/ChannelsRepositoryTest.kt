@@ -12,6 +12,7 @@ import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
 import com.codeoxy.kicktv.network.dto.LivestreamDto
 import com.codeoxy.kicktv.network.dto.LivestreamStatusResponse
 import com.codeoxy.kicktv.network.dto.SearchResponse
+import com.codeoxy.kicktv.network.dto.SingleClipResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
 import com.codeoxy.kicktv.network.dto.ThumbnailDto
 import com.codeoxy.kicktv.network.dto.VideoDetailDto
@@ -45,6 +46,9 @@ private class FakeWebApi(
         throw UnsupportedOperationException()
 
     override suspend fun getChannelClips(channel: String, cursor: String?): ChannelClipsResponse =
+        throw UnsupportedOperationException()
+
+    override suspend fun getClip(clipId: String): SingleClipResponse =
         throw UnsupportedOperationException()
 
     override suspend fun getVideoDetail(uuid: String): VideoDetailDto =

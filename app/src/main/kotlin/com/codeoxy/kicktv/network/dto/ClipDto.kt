@@ -8,6 +8,12 @@ data class ChannelClipsResponse(
     val nextCursor: String? = null,
 )
 
+/** GET api/v2/clips/{clip} — same clip payload, wrapped. */
+@Serializable
+data class SingleClipResponse(
+    val clip: ClipDto? = null,
+)
+
 // Undocumented endpoint — every field nullable/defaulted so a shape change
 // degrades to missing data instead of a crash.
 @Serializable
