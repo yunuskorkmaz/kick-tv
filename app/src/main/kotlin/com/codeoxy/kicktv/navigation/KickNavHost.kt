@@ -14,11 +14,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.feature.categories.CategoriesScreen
+import com.codeoxy.kicktv.feature.favorites.FavoritesScreen
 import com.codeoxy.kicktv.feature.home.HomeScreen
 import com.codeoxy.kicktv.feature.player.LivePlayerScreen
 import com.codeoxy.kicktv.feature.profile.ProfileScreen
+import com.codeoxy.kicktv.feature.search.SearchScreen
+import com.codeoxy.kicktv.feature.settings.SettingsScreen
 
 @Composable
 fun KickNavHost() {
@@ -65,16 +68,16 @@ fun KickNavHost() {
                 )
             }
             composable(Destination.Categories.route) {
-                PlaceholderScreen("Kategoriler — Faz 2")
+                CategoriesScreen()
             }
             composable(Destination.Favorites.route) {
-                PlaceholderScreen("Favoriler — Faz 2")
+                FavoritesScreen()
             }
             composable(Destination.Search.route) {
-                PlaceholderScreen("Arama — Faz 2")
+                SearchScreen()
             }
             composable(Destination.Settings.route) {
-                PlaceholderScreen("Ayarlar — Faz 2")
+                SettingsScreen()
             }
             composable(Destination.Profile.route) { entry ->
                 val slug = entry.arguments?.getString("slug").orEmpty()
@@ -106,9 +109,4 @@ fun KickNavHost() {
             }
         }
     }
-}
-
-@Composable
-private fun PlaceholderScreen(label: String) {
-    Text(label, color = KickColors.TextSecondary)
 }
