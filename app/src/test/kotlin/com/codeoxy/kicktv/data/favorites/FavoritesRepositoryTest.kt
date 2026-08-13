@@ -23,20 +23,25 @@ class FavoritesRepositoryTest {
 
     private val repo = FavoritesRepository(FakePreferencesDataStore())
 
+    private val elraenn = FavoriteChannel(slug = "elraenn", username = "elraenn", avatarUrl = "https://img/elraenn.jpg")
+    private val sofia = FavoriteChannel(slug = "sofia", username = "sofia")
+
     @Test
     fun `starts empty`() = runTest {
+        assertEquals(emptyList<FavoriteChannel>(), repo.favorites.first())
         assertEquals(emptySet<String>(), repo.favoriteSlugs.first())
     }
 
     @Test
-    fun `toggle adds then removes a slug`() = runTest {
-        repo.toggle("elraenn")
+    fun `toggle adds then removes a channel, round-tripping its display info`() = runTest {
+        repo.toggle(elraenn)
+        assertEquals(listOf(elraenn), repo.favorites.first())
         assertEquals(setOf("elraenn"), repo.favoriteSlugs.first())
 
-        repo.toggle("sofia")
+        repo.toggle(sofia)
         assertEquals(setOf("elraenn", "sofia"), repo.favoriteSlugs.first())
 
-        repo.toggle("elraenn")
-        assertEquals(setOf("sofia"), repo.favoriteSlugs.first())
+        repo.toggle(elraenn)
+        assertEquals(listOf(sofia), repo.favorites.first())
     }
 }

@@ -6,26 +6,55 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
 /**
- * Local-only favorites (channel slugs) in DataStore. No Kick account
- * integration — this replaces the old Flutter app's SharedPreferences list.
+ * Locally cached display info for a favorited channel — enough to render
+ * the Favorites list without a network round-trip. Live status is NOT part
+ * of this snapshot: per the design spec, each channel's live status is
+ * refreshed fresh on screen open, live grouped above offline.
+ */
+@Serializable
+data class FavoriteChannel(
+    val slug: String,
+    val username: String,
+    val avatarUrl: String? = null,
+)
+
+/**
+ * Local-only favorites in DataStore, keyed by slug. No Kick account
+ * integration — this replaces the old Flutter app's SharedPreferences list
+ * (FollowersManage), which stored the same kind of channel snapshot.
  */
 class FavoritesRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
-    val favoriteSlugs: Flow<Set<String>> =
-        dataStore.data.map { it[FAVORITE_SLUGS] ?: emptySet() }
+    val favorites: Flow<List<FavoriteChannel>> =
+        dataStore.data.map { prefs ->
+            (prefs[FAVORITES] ?: emptySet()).mapNotNull { decode(it) }
+        }
 
-    suspend fun toggle(slug: String) {
+    val favoriteSlugs: Flow<Set<String>> =
+        favorites.map { list -> list.map { it.slug }.toSet() }
+
+    suspend fun toggle(channel: FavoriteChannel) {
         dataStore.edit { prefs ->
-            val current = prefs[FAVORITE_SLUGS] ?: emptySet()
-            prefs[FAVORITE_SLUGS] = if (slug in current) current - slug else current + slug
+            val current = prefs[FAVORITES] ?: emptySet()
+            val existingEntry = current.firstOrNull { decode(it)?.slug == channel.slug }
+            prefs[FAVORITES] = if (existingEntry != null) {
+                current - existingEntry
+            } else {
+                current + Json.encodeToString(FavoriteChannel.serializer(), channel)
+            }
         }
     }
 
+    private fun decode(raw: String): FavoriteChannel? =
+        runCatching { Json.decodeFromString(FavoriteChannel.serializer(), raw) }.getOrNull()
+
     private companion object {
-        val FAVORITE_SLUGS = stringSetPreferencesKey("favorite_slugs")
+        val FAVORITES = stringSetPreferencesKey("favorite_channels")
     }
 }
