@@ -26,7 +26,12 @@ object NetworkModule {
             .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC })
             .build()
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // coerceInputValues: undocumented endpoints may send explicit nulls for
+    // fields we model as non-null-with-default — coerce instead of throwing.
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     @Provides
     @Singleton

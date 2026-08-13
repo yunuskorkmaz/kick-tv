@@ -1,12 +1,22 @@
 package com.codeoxy.kicktv.di
 
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
+import com.codeoxy.kicktv.data.categories.CategoriesRepository
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
+import com.codeoxy.kicktv.data.clips.ClipsRepository
+import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.network.KickWebApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -14,6 +24,26 @@ object RepositoryModule {
 
     @Provides
     @Singleton
+    fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        context.settingsDataStore
+
+    @Provides
+    @Singleton
     fun provideChannelsRepository(webApi: KickWebApi): ChannelsRepository =
         ChannelsRepository(webApi)
+
+    @Provides
+    @Singleton
+    fun provideCategoriesRepository(webApi: KickWebApi): CategoriesRepository =
+        CategoriesRepository(webApi)
+
+    @Provides
+    @Singleton
+    fun provideClipsRepository(webApi: KickWebApi): ClipsRepository =
+        ClipsRepository(webApi)
+
+    @Provides
+    @Singleton
+    fun provideFavoritesRepository(dataStore: DataStore<Preferences>): FavoritesRepository =
+        FavoritesRepository(dataStore)
 }

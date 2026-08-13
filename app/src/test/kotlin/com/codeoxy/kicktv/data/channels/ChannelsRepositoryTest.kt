@@ -2,6 +2,7 @@ package com.codeoxy.kicktv.data.channels
 
 import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.CategoryDto
+import com.codeoxy.kicktv.network.dto.ChannelClipsResponse
 import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.ChannelSummaryDto
 import com.codeoxy.kicktv.network.dto.ChannelUserDto
@@ -30,6 +31,13 @@ private class FakeWebApi(
         if (throwOnChannel) throw java.io.IOException("boom")
         return channelDto!!
     }
+
+    override suspend fun getCategories(): List<CategoryDto> = throw UnsupportedOperationException()
+
+    override suspend fun getCategory(slug: String): CategoryDto = throw UnsupportedOperationException()
+
+    override suspend fun getChannelClips(channel: String, cursor: String?): ChannelClipsResponse =
+        throw UnsupportedOperationException()
 }
 
 class ChannelsRepositoryTest {

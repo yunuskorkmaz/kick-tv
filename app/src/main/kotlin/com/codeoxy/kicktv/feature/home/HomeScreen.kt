@@ -3,14 +3,12 @@ package com.codeoxy.kicktv.feature.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -23,9 +21,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
-import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
-import com.codeoxy.kicktv.core.ui.TvTextButton
+import com.codeoxy.kicktv.core.ui.EmptyState
+import com.codeoxy.kicktv.core.ui.ErrorState
 
 @Composable
 fun HomeScreen(
@@ -35,26 +33,22 @@ fun HomeScreen(
 ) {
     val channels = viewModel.liveChannels.collectAsLazyPagingItems()
     val refreshState = channels.loadState.refresh
-    val isError = refreshState is LoadState.Error
 
     // Rail's Home press while already here doubles as pull-to-refresh.
     LaunchedEffect(refreshTick) {
         if (refreshTick > 0) channels.refresh()
     }
 
-    val retryFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(isError) {
-        if (isError) {
-            runCatching { retryFocusRequester.requestFocus() }
-        }
-    }
-
     // Without this the remote lands on the rail with nothing selected in the
     // grid, so arrow keys have nowhere to travel and the app feels frozen.
+    // Keyed on the error flag too: with cached items a failed refresh keeps
+    // itemCount > 0, so a successful retry must re-trigger the focus request
+    // when ErrorState leaves composition.
     val firstCardFocusRequester = remember { FocusRequester() }
     val hasItems = channels.itemCount > 0
-    LaunchedEffect(hasItems) {
-        if (hasItems) {
+    val showsError = refreshState is LoadState.Error
+    LaunchedEffect(hasItems, showsError) {
+        if (hasItems && !showsError) {
             runCatching { firstCardFocusRequester.requestFocus() }
         }
     }
@@ -62,23 +56,15 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         when {
             refreshState is LoadState.Error -> {
-                Column(
+                ErrorState(
+                    message = "Yayınlar yüklenemedi",
+                    onRetry = { channels.retry() },
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text("Yayınlar yüklenemedi", color = KickColors.TextSecondary)
-                    TvTextButton(
-                        text = "Yeniden Dene",
-                        onClick = { channels.retry() },
-                        modifier = Modifier.focusRequester(retryFocusRequester),
-                    )
-                }
+                )
             }
             refreshState is LoadState.NotLoading && channels.itemCount == 0 -> {
-                Text(
+                EmptyState(
                     "Şu anda yayın bulunamadı",
-                    color = KickColors.TextSecondary,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }

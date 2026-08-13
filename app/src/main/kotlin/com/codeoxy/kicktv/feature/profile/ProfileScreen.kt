@@ -34,6 +34,7 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.core.ui.focusBorder
 
@@ -57,7 +58,11 @@ fun ProfileScreen(
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         when (val current = state) {
             is UiState.Loading -> Text("Yükleniyor...", color = KickColors.TextSecondary, modifier = Modifier.align(Alignment.Center))
-            is UiState.Error -> Text(current.message, color = KickColors.TextSecondary, modifier = Modifier.align(Alignment.Center))
+            is UiState.Error -> ErrorState(
+                message = current.message,
+                onRetry = { viewModel.load(slug) },
+                modifier = Modifier.align(Alignment.Center),
+            )
             is UiState.Success -> {
                 val detail = current.data
                 Column(Modifier.fillMaxSize()) {
