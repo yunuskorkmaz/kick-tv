@@ -63,6 +63,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.KeepScreenOn
 import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.channels.ChannelDetail
@@ -152,6 +153,7 @@ private fun LivePlayback(
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(true) }
     // Integration point for the chat overlay task: state + a place on
     // screen. No Pusher connection or message list yet — this is UI
     // scaffolding only, filled in when chat lands.
@@ -177,10 +179,18 @@ private fun LivePlayback(
             override fun onPlayerError(error: PlaybackException) {
                 hasError = true
             }
+
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
+
+    // A TV screensaver would otherwise cut in mid-stream: playback isn't
+    // input, so nothing else keeps the display awake.
+    KeepScreenOn(enabled = isPlaying && !hasError)
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, player) {

@@ -51,6 +51,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.KeepScreenOn
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.videos.VideoSource
 import kotlinx.coroutines.delay
@@ -127,6 +128,10 @@ private fun VodPlayback(source: VideoSource) {
             player.release()
         }
     }
+
+    // A TV screensaver would otherwise cut in mid-playback: video isn't
+    // input, so nothing else keeps the display awake.
+    KeepScreenOn(enabled = isPlaying && !hasError)
 
     // Poll rather than listen: Media3 has no per-frame position callback,
     // and twice a second is enough for a scrubber. Only runs while the
