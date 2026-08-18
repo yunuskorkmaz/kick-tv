@@ -42,9 +42,6 @@ private class FakeWebApi(
     override suspend fun getSubcategories(page: Int): SubcategoriesResponse =
         throw UnsupportedOperationException()
 
-    override suspend fun getCategoryLivestreams(lang: String, subcategory: String, page: Int): FeaturedLivestreamsResponse =
-        throw UnsupportedOperationException()
-
     override suspend fun getChannelClips(channel: String, cursor: String?): ChannelClipsResponse =
         throw UnsupportedOperationException()
 

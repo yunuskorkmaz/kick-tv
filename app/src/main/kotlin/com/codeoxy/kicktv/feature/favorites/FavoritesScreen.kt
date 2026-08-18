@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,6 +33,8 @@ import com.codeoxy.kicktv.core.ui.UiState
  * it: a channel that is broadcasting goes straight into the stream, while an
  * offline one has nothing to play and opens its profile instead.
  */
+private const val FAVORITES_COLUMNS = 3
+
 @Composable
 fun FavoritesScreen(
     onChannelClick: (slug: String, isLive: Boolean) -> Unit,
@@ -86,12 +90,18 @@ private fun FavoritesList(
         }
     }
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(FAVORITES_COLUMNS),
         modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (liveChannels.isNotEmpty()) {
-            item(key = "header_live") { SectionHeader("Canlı") }
+            // Headers span the row so the live/offline grouping still reads as
+            // two sections rather than two cells in a grid of channels.
+            item(key = "header_live", span = { GridItemSpan(maxLineSpan) }) {
+                SectionHeader("Canlı")
+            }
             items(liveChannels, key = { it.slug }) { status ->
                 FavoriteChannelRow(
                     status = status,
@@ -106,7 +116,9 @@ private fun FavoritesList(
             }
         }
         if (offlineChannels.isNotEmpty()) {
-            item(key = "header_offline") { SectionHeader("Çevrimdışı") }
+            item(key = "header_offline", span = { GridItemSpan(maxLineSpan) }) {
+                SectionHeader("Çevrimdışı")
+            }
             items(offlineChannels, key = { it.slug }) { status ->
                 FavoriteChannelRow(
                     status = status,

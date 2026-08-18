@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.data.chat.ChatMessage
 import com.codeoxy.kicktv.data.chat.ChatRepository
+import com.codeoxy.kicktv.data.settings.ChatDisplayMode
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -39,6 +40,12 @@ class PlayerViewModel @Inject constructor(
     // "closed" before the real preference loads.
     val chatEnabledByDefault: StateFlow<Boolean?> = settingsRepository.settings
         .map { it.chatEnabledByDefault }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // Starting mode for the chat panel; the player can switch modes from its
+    // overlay without writing the change back to settings.
+    val chatDisplayModeDefault: StateFlow<ChatDisplayMode?> = settingsRepository.settings
+        .map { it.chatDisplayMode }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())

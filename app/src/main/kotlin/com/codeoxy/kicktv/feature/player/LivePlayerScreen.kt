@@ -68,6 +68,7 @@ import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.channels.ChannelDetail
 import com.codeoxy.kicktv.data.chat.ChatMessage
+import com.codeoxy.kicktv.data.settings.ChatDisplayMode
 import com.codeoxy.kicktv.feature.profile.ProfileViewModel
 import kotlinx.coroutines.delay
 
@@ -86,6 +87,7 @@ fun LivePlayerScreen(
     val state by viewModel.state.collectAsState()
     val polledViewerCount by viewModel.liveViewerCount.collectAsState()
     val chatEnabledByDefault by playerViewModel.chatEnabledByDefault.collectAsState()
+    val chatDisplayMode by playerViewModel.chatDisplayModeDefault.collectAsState()
     val chatMessages by playerViewModel.messages.collectAsState()
     val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
 
@@ -125,6 +127,7 @@ fun LivePlayerScreen(
                         detail = detail,
                         viewerCount = polledViewerCount ?: detail.liveViewerCount,
                         chatEnabledByDefault = chatEnabledByDefault ?: false,
+                        chatDisplayModeDefault = chatDisplayMode ?: ChatDisplayMode.OVERLAY,
                         chatMessages = chatMessages,
                         emoteUrlsByName = emoteUrlsByName,
                         onOpenProfile = onOpenProfile,
@@ -146,6 +149,7 @@ private fun LivePlayback(
     detail: ChannelDetail,
     viewerCount: Int,
     chatEnabledByDefault: Boolean,
+    chatDisplayModeDefault: ChatDisplayMode,
     chatMessages: List<ChatMessage>,
     emoteUrlsByName: Map<String, String>,
     onOpenProfile: () -> Unit,
@@ -158,6 +162,10 @@ private fun LivePlayback(
     // screen. No Pusher connection or message list yet — this is UI
     // scaffolding only, filled in when chat lands.
     var isChatVisible by remember(chatEnabledByDefault) { mutableStateOf(chatEnabledByDefault) }
+    // Starts from the Ayarlar default; the overlay can switch it for this
+    // session without writing the choice back.
+    var chatMode by remember(chatDisplayModeDefault) { mutableStateOf(chatDisplayModeDefault) }
+    val isTheatre = isChatVisible && chatMode == ChatDisplayMode.THEATRE
 
     val player = remember {
         // No minimum video size: flooring ABR at 720p stopped the emulator
@@ -284,7 +292,13 @@ private fun LivePlayback(
             }
         } else {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                // In theatre mode the video gives up the chat column's width
+                // instead of running underneath it, so nothing of the stream
+                // is hidden behind the messages. RESIZE_MODE_FIT letterboxes
+                // whatever is left, so the picture stays undistorted.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = if (isTheatre) CHAT_PANEL_WIDTH else 0.dp),
                 factory = {
                     PlayerView(context).apply {
                         this.player = player
@@ -417,6 +431,20 @@ private fun LivePlayback(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                    // Only offered while chat is on screen — switching the
+                    // layout of a hidden panel would do nothing visible.
+                    if (isChatVisible) {
+                        ChatModeButton(
+                            isTheatre = chatMode == ChatDisplayMode.THEATRE,
+                            onClick = {
+                                chatMode = if (chatMode == ChatDisplayMode.THEATRE) {
+                                    ChatDisplayMode.OVERLAY
+                                } else {
+                                    ChatDisplayMode.THEATRE
+                                }
+                            },
+                        )
+                    }
                     ChatToggleButton(
                         isChatVisible = isChatVisible,
                         onClick = { isChatVisible = !isChatVisible },
@@ -424,6 +452,49 @@ private fun LivePlayback(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChatModeButton(isTheatre: Boolean, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
+            focusedContainerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
+            pressedContainerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+            disabledScale = 1f,
+            focusedDisabledScale = 1f,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            // Active state's container is already Accent — an Accent focus
+            // border on top of it would be invisible, so focus uses the
+            // opposite-contrast color and a thicker stroke there.
+            focusedBorder = Border(
+                border = BorderStroke(
+                    if (isTheatre) 3.dp else 2.dp,
+                    if (isTheatre) KickColors.TextPrimary else KickColors.Accent,
+                ),
+                shape = RoundedCornerShape(8.dp),
+            ),
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        modifier = Modifier.pointerInput(Unit) { detectTapGestures { onClick() } },
+    ) {
+        Text(
+            if (isTheatre) "Tiyatro" else "Üstte",
+            color = if (isTheatre) KickColors.AccentText else KickColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -450,7 +521,10 @@ private fun ChatToggleButton(isChatVisible: Boolean, onClick: () -> Unit) {
             // border on top of it would be invisible, so focus uses the
             // opposite-contrast color there instead.
             focusedBorder = Border(
-                border = BorderStroke(2.dp, if (isChatVisible) KickColors.TextPrimary else KickColors.Accent),
+                border = BorderStroke(
+                    if (isChatVisible) 3.dp else 2.dp,
+                    if (isChatVisible) KickColors.TextPrimary else KickColors.Accent,
+                ),
                 shape = RoundedCornerShape(8.dp),
             ),
         ),

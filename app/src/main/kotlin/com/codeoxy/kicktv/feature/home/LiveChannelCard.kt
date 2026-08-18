@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -138,22 +139,26 @@ fun LiveChannelCard(
                 BroadcasterAvatar(
                     avatarUrl = channel.broadcasterAvatarUrl,
                     name = channel.broadcasterName,
-                    size = 40.dp,
+                    size = 32.dp,
                 )
                 Text(
                     channel.broadcasterName,
                     color = KickColors.TextSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Pinned to two lines so every card in a row keeps the same height.
+            // Two lines so every card in a row stays the same height; 14sp so
+            // the title doesn't crowd out the thumbnail on a 200dp-wide card.
             Text(
                 channel.title,
                 color = KickColors.TextPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                lineHeight = 21.sp,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                ),
                 minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

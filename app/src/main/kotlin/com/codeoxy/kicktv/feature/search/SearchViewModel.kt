@@ -43,6 +43,17 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Clears the query and results. The rail navigates with saveState /
+     * restoreState so this ViewModel outlives leaving the screen — without an
+     * explicit reset, coming back to Search shows the previous search.
+     */
+    fun reset() {
+        searchJob?.cancel()
+        _query.value = ""
+        _state.value = null
+    }
+
     fun submit() {
         val query = _query.value.trim()
         if (query.isEmpty()) return

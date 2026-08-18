@@ -24,10 +24,12 @@ data class ThumbnailDto(
     val src: String? = null,
 )
 
-// The category embedded in a livestream entry — name only.
+// The category embedded in a livestream entry. The slug is what the category
+// grid filters on; the name is what the card shows.
 @Serializable
 data class CategoryDto(
     val name: String = "",
+    val slug: String? = null,
 )
 
 @Serializable

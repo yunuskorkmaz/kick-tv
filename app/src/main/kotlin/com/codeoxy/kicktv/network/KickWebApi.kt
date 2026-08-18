@@ -31,16 +31,11 @@ interface KickWebApi {
     @GET("api/v1/subcategories")
     suspend fun getSubcategories(@Query("page") page: Int = 1): SubcategoriesResponse
 
-    // Live channels within a category reuse the featured-livestreams feed
-    // filtered by subcategory slug (verified 2026-08-13: same Laravel-paginated
-    // FeaturedLivestreamsResponse shape) — no separate category-detail-with-
-    // livestreams endpoint exists.
-    @GET("stream/featured-livestreams/{lang}")
-    suspend fun getCategoryLivestreams(
-        @Path("lang") lang: String = "tr",
-        @Query("subcategory") subcategory: String,
-        @Query("page") page: Int = 1,
-    ): FeaturedLivestreamsResponse
+    // No category-livestreams endpoint is declared here on purpose: Kick has
+    // no usable one. ?subcategory= is ignored by the featured feed, and the
+    // /stream/livestreams variant that honours it serves only empty channels
+    // (verified 2026-08-14). CategoriesRepository filters the featured feed
+    // by category slug instead — see the comment on getCategoryLivestreams.
 
     @GET("api/v2/channels/{channel}/clips")
     suspend fun getChannelClips(

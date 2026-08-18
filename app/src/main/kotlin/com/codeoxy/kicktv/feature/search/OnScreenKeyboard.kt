@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,10 +31,20 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 
+// Seven per row rather than thirteen: a 1080p TV is only 960dp wide at its
+// usual 320dpi, and a 13-wide keyboard eats a third of that, leaving the
+// results grid too narrow to show a full channel name.
 private val ROWS = listOf(
-    "ABCDEFGHIJKLM".toList(),
-    "NOPQRSTUVWXYZ".toList(),
+    "ABCDEFG".toList(),
+    "HIJKLMN".toList(),
+    "OPQRSTU".toList(),
+    "VWXYZ".toList(),
 )
+
+// Shared with SearchScreen, which sizes the keyboard column from these.
+internal const val KEYS_PER_ROW = 7
+internal val KEY_SIZE = 34.dp
+internal val KEY_GAP = 6.dp
 
 /**
  * D-pad on-screen keyboard: A-Z rows plus a bottom row for space / backspace
@@ -46,15 +58,25 @@ fun OnScreenKeyboard(
     onBackspacePress: () -> Unit,
     onConfirmPress: () -> Unit,
     modifier: Modifier = Modifier,
+    firstKeyFocusRequester: FocusRequester? = null,
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ROWS.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { char ->
-                    KeyboardKey(label = char.toString(), onClick = { onCharPress(char) })
+        ROWS.forEachIndexed { rowIndex, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                row.forEachIndexed { charIndex, char ->
+                    val isFirstKey = rowIndex == 0 && charIndex == 0
+                    KeyboardKey(
+                        label = char.toString(),
+                        onClick = { onCharPress(char) },
+                        modifier = if (isFirstKey && firstKeyFocusRequester != null) {
+                            Modifier.focusRequester(firstKeyFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
                 }
             }
         }
@@ -72,10 +94,11 @@ private fun KeyboardKey(
     onClick: () -> Unit,
     widthMultiplier: Int = 1,
     accent: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused = interactionSource.collectIsFocusedAsState().value
-    val keyWidth = 36.dp * widthMultiplier + 6.dp * (widthMultiplier - 1)
+    val keyWidth = KEY_SIZE * widthMultiplier + KEY_GAP * (widthMultiplier - 1)
 
     Surface(
         onClick = onClick,
@@ -100,8 +123,8 @@ private fun KeyboardKey(
             ),
         ),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
-        modifier = Modifier
-            .size(width = keyWidth, height = 36.dp)
+        modifier = modifier
+            .size(width = keyWidth, height = KEY_SIZE)
             .drawBehind {
                 if (isFocused) {
                     drawRoundRect(

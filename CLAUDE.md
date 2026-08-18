@@ -20,6 +20,10 @@ Windows note: Git Bash trips over `gradlew` (cygpath errors) — use PowerShell.
 .\gradlew.bat assembleDebug testDebugUnitTest
 ```
 
+Test yazmadan önce `docs/testing-notes.md`'yi oku. ViewModel test kalıbı ve iki
+tekrar eden tuzak orada: `StateFlow` ara `Loading` emisyonunu konfleyip yutuyor,
+`asSnapshot()` boş `PagingData` üzerinde timeout'a kadar asılıyor.
+
 ## Architecture (decided, see the design spec for full detail)
 
 `docs/specs/2026-08-12-android-tv-native-rewrite-design.md` is the primary source for screen-by-screen behavior, color tokens, and what's deliberately out of scope. Read it before making architectural or UI decisions — don't re-derive choices already made there.

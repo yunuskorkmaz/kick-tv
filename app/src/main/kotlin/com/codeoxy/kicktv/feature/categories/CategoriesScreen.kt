@@ -27,7 +27,7 @@ import com.codeoxy.kicktv.core.ui.ErrorState
 
 @Composable
 fun CategoriesScreen(
-    onCategoryClick: (String) -> Unit,
+    onCategoryClick: (slug: String, name: String) -> Unit,
     viewModel: CategoriesViewModel = hiltViewModel(),
 ) {
     val categories = viewModel.categories.collectAsLazyPagingItems()
@@ -71,7 +71,7 @@ fun CategoriesScreen(
                         if (category != null) {
                             CategoryCard(
                                 category = category,
-                                onClick = { onCategoryClick(category.slug) },
+                                onClick = { onCategoryClick(category.slug, category.name) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(

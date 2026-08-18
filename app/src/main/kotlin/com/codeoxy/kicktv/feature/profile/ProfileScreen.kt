@@ -331,7 +331,10 @@ private fun FavoriteButton(
             disabledScale = 1f,
             focusedDisabledScale = 1f,
         ),
-        modifier = modifier.focusBorder(interactionSource = interactionSource),
+        modifier = modifier.focusBorder(
+            interactionSource = interactionSource,
+            onAccent = isFavorite,
+        ),
     ) {
         Text(if (isFavorite) "★ Favorilerden Çıkar" else "☆ Favorilere Ekle")
     }
@@ -356,8 +359,13 @@ private fun TabChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
             focusedDisabledScale = 1f,
         ),
         border = ClickableSurfaceDefaults.border(
+            // A selected chip is already an accent fill, so an accent focus
+            // border would vanish into it — flip to the contrasting colour.
             focusedBorder = Border(
-                border = BorderStroke(2.dp, KickColors.Accent),
+                border = BorderStroke(
+                    if (isSelected) 3.dp else 2.dp,
+                    if (isSelected) KickColors.TextPrimary else KickColors.Accent,
+                ),
                 shape = RoundedCornerShape(20.dp),
             ),
         ),

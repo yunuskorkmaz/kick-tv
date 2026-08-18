@@ -11,6 +11,7 @@ Bir konuda bilgi ararken önce buraya bak. Aradığın burada yoksa,
 | Kick API endpoint envanteri | `docs/specs/2026-08-12-android-tv-native-rewrite-design.md#api-kaynakları-doğrulandı` |
 | Renk paleti ve focus davranışı | `docs/specs/2026-08-12-android-tv-native-rewrite-design.md#görsel-tasarım--tema` |
 | Kapsam dışı bırakılanlar | `docs/specs/2026-08-12-android-tv-native-rewrite-design.md#kapsam-dışı-gelecek-fikri` |
+| Test kalıbı, StateFlow/Paging test tuzakları | `docs/testing-notes.md` |
 | Faz 1 uygulama planı (tamamlandı) | `docs/plans/2026-08-12-android-tv-native-phase1.md` |
 | Otomatik güncelleme: imza zinciri, sürüm karşılaştırma, kurulum yolu | `docs/decisions/0003-otomatik-guncelleme-github-releases.md` |
 | TV akıcılığı: yapılan ayarlar, geri alınan tercihler, debug/release farkı | `docs/decisions/0004-tv-performans-ayarlari.md` |

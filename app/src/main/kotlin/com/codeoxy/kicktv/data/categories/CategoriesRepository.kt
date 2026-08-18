@@ -41,13 +41,28 @@ class CategoriesRepository @Inject constructor(
 
     /**
      * Throws on failure — same primary-content contract as [getSubcategories].
-     * Reuses the featured-livestreams feed filtered by subcategory slug; no
-     * separate category-detail-with-livestreams endpoint exists.
+     *
+     * Filters Home's featured feed by category rather than asking a
+     * category-specific endpoint, because neither of those works (verified
+     * 2026-08-14):
+     *  - /stream/featured-livestreams?subcategory= silently ignores the filter
+     *    and returns the same unfiltered list for every category.
+     *  - /stream/livestreams?subcategory= does filter, but serves a different
+     *    pool of channels whose viewer counts are all zero — cross-checked
+     *    against /api/v2/channels/{slug}/livestream and /current-viewers,
+     *    which agree, so the channels really are empty. Meanwhile the featured
+     *    feed carries the same category's busy channels with real counts.
+     *
+     * The trade-off is that a page here holds only the entries of one category
+     * out of a fixed-size featured page, so pages come back small. The paging
+     * source walks ahead until it has something to show.
      */
     suspend fun getCategoryLivestreams(slug: String, page: Int): CategoryLivestreamsPage {
-        val response = webApi.getCategoryLivestreams(subcategory = slug, page = page)
+        val response = webApi.getFeaturedLivestreams(page = page)
         return CategoryLivestreamsPage(
-            channels = response.data.map { it.toDomain() },
+            channels = response.data
+                .filter { entry -> entry.categories.any { it.slug == slug } }
+                .map { it.toDomain() },
             hasNextPage = response.next_page_url != null,
         )
     }
