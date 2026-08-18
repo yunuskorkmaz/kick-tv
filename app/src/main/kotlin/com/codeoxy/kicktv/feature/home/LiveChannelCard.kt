@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -123,42 +124,48 @@ fun LiveChannelCard(
                 Badge(text = "● ${channel.viewerCount}", background = Color.Black.copy(alpha = 0.65f), textColor = KickColors.TextPrimary)
             }
         }
-        // Title is pinned to two lines so every card in a row keeps the same height.
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            BroadcasterAvatar(
-                avatarUrl = channel.broadcasterAvatarUrl,
-                name = channel.broadcasterName,
-                size = 28.dp,
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // Avatar and channel name share a line; the title gets its own,
+            // full card width. Hanging the title off the avatar's right edge
+            // wasted the width under the avatar and left it wrapping early.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BroadcasterAvatar(
+                    avatarUrl = channel.broadcasterAvatarUrl,
+                    name = channel.broadcasterName,
+                    size = 40.dp,
+                )
                 Text(
                     channel.broadcasterName,
-                    color = KickColors.TextPrimary,
-                    style = MaterialTheme.typography.titleMedium,
+                    color = KickColors.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            // Pinned to two lines so every card in a row keeps the same height.
+            Text(
+                channel.title,
+                color = KickColors.TextPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                lineHeight = 21.sp,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            channel.categoryName?.let {
                 Text(
-                    channel.title,
-                    color = KickColors.TextSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                    lineHeight = 16.sp,
-                    minLines = 2,
-                    maxLines = 2,
+                    it,
+                    color = KickColors.Accent,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                channel.categoryName?.let {
-                    Text(
-                        it,
-                        color = KickColors.Accent,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
       }

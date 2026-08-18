@@ -34,6 +34,17 @@ yol yok.
 kaldı, orada saat alanı her zaman sıfır olurdu. Fonksiyon test edilebilsin
 diye `feature/profile/DurationFormat.kt`'ye taşındı.
 
+**Kart yerleşimi: başlık kendi satırında.** Başlık avatarın sağına, kanal
+adının altına asılıydı; avatarın altındaki genişlik boşa gidiyor ve başlık
+erken sarıyordu. Artık avatar + kanal adı bir satır, başlık altında tam kart
+genişliğinde. Avatar 28dp'den 40dp'ye çıktı.
+
+Aynı düzeltmede tipografi hiyerarşisi spec'e uyduruldu. Spec kartı "başlık
+16sp+ > kanal adı > kategori 13sp+" diye tanımlıyor ama kod tersini yapıyordu:
+kanal adı `titleMedium` (17sp), başlık `bodySmall` (13sp). Başlık artık
+`titleMedium` + `TextPrimary`, kanal adı `bodyMedium` + `TextSecondary`.
+Ekrandaki asıl bilgi hangi yayın olduğu, kimin yayınladığı değil.
+
 **Avatar yokken baş harf.** Kart üzerindeki yayıncı avatarı boş görünüyordu.
 Coil, `model = null` için hiçbir şey çizmiyor; geriye `SurfaceElevated` rengi
 bir daire kalıyor ve bu "bozuk görsel" gibi okunuyor. `BroadcasterAvatar`
