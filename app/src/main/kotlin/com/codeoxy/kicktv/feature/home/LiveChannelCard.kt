@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
@@ -37,7 +35,19 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.BroadcasterAvatar
 import com.codeoxy.kicktv.data.channels.LiveChannel
+
+/**
+ * Column count for any grid of [LiveChannelCard]s, derived from the width the
+ * grid actually gets rather than pinned to a number.
+ *
+ * Five fixed columns left each card near 170dp wide on a 960dp-wide 1080p TV:
+ * the title and channel name were unreadable from sofa distance, and the same
+ * five columns wasted a wider panel. A minimum width gives four roomy columns
+ * on a standard TV and adds more only where there is genuinely space.
+ */
+val LiveChannelGridCells: GridCells = GridCells.Adaptive(minSize = 200.dp)
 
 @Composable
 fun LiveChannelCard(
@@ -118,11 +128,10 @@ fun LiveChannelCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AsyncImage(
-                model = channel.broadcasterAvatarUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(28.dp).clip(CircleShape).background(KickColors.SurfaceElevated),
+            BroadcasterAvatar(
+                avatarUrl = channel.broadcasterAvatarUrl,
+                name = channel.broadcasterName,
+                size = 28.dp,
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(

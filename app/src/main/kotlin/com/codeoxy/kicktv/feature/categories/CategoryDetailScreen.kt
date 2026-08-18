@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.feature.home.LiveChannelCard
+import com.codeoxy.kicktv.feature.home.LiveChannelGridCells
 
 // Reuses the Home card component per the design spec — a category's live
 // grid is the same card, just filtered by subcategory slug.
@@ -65,7 +65,7 @@ fun CategoryDetailScreen(
             }
             else -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(5),
+                    columns = LiveChannelGridCells,
                     modifier = Modifier.fillMaxSize().padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

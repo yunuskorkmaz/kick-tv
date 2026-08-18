@@ -92,8 +92,15 @@ fun KickNavHost() {
             }
             composable(Destination.Favorites.route) {
                 FavoritesScreen(
-                    onChannelClick = { slug ->
-                        navController.navigate(Destination.LivePlayer.createRoute(slug))
+                    // An offline favorite has no stream to open, so it lands on
+                    // the profile — where its past broadcasts and clips are.
+                    onChannelClick = { slug, isLive ->
+                        val route = if (isLive) {
+                            Destination.LivePlayer.createRoute(slug)
+                        } else {
+                            Destination.Profile.createRoute(slug)
+                        }
+                        navController.navigate(route)
                     },
                     onBrowseLive = {
                         navController.navigate(Destination.Home.route) {

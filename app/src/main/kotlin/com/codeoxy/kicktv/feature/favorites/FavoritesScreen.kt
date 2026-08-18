@@ -26,9 +26,14 @@ import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.UiState
 
+/**
+ * [onChannelClick] carries the live flag because the destination depends on
+ * it: a channel that is broadcasting goes straight into the stream, while an
+ * offline one has nothing to play and opens its profile instead.
+ */
 @Composable
 fun FavoritesScreen(
-    onChannelClick: (String) -> Unit,
+    onChannelClick: (slug: String, isLive: Boolean) -> Unit,
     onBrowseLive: () -> Unit,
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
@@ -66,7 +71,7 @@ fun FavoritesScreen(
 @Composable
 private fun FavoritesList(
     favorites: List<FavoriteChannelStatus>,
-    onChannelClick: (String) -> Unit,
+    onChannelClick: (slug: String, isLive: Boolean) -> Unit,
 ) {
     val liveChannels = favorites.filter { it.isLive }
     val offlineChannels = favorites.filter { !it.isLive }
@@ -90,7 +95,7 @@ private fun FavoritesList(
             items(liveChannels, key = { it.slug }) { status ->
                 FavoriteChannelRow(
                     status = status,
-                    onClick = { onChannelClick(status.slug) },
+                    onClick = { onChannelClick(status.slug, status.isLive) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
@@ -105,7 +110,7 @@ private fun FavoritesList(
             items(offlineChannels, key = { it.slug }) { status ->
                 FavoriteChannelRow(
                     status = status,
-                    onClick = { onChannelClick(status.slug) },
+                    onClick = { onChannelClick(status.slug, status.isLive) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(

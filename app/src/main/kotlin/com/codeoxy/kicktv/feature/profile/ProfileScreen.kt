@@ -4,12 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.core.ui.focusBorder
+import com.codeoxy.kicktv.data.channels.ChannelDetail
 import com.codeoxy.kicktv.data.clips.Clip
 import com.codeoxy.kicktv.data.videos.Video
 
@@ -55,12 +58,6 @@ private fun formatFollowers(count: Int): String = when {
     count >= 1_000_000 -> "%.1fM".format(count / 1_000_000f)
     count >= 1_000 -> "%.1fK".format(count / 1_000f)
     else -> count.toString()
-}
-
-private fun formatDuration(totalSeconds: Int): String {
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%d:%02d".format(minutes, seconds)
 }
 
 private enum class ProfileTab(val label: String) {
@@ -80,8 +77,6 @@ fun ProfileScreen(
     val isFavorite by viewModel.isFavorite.collectAsState()
     val clips by viewModel.clips.collectAsState()
     val videos by viewModel.videos.collectAsState()
-    val watchFocusRequester = remember { FocusRequester() }
-    val favoriteFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(slug) { viewModel.load(slug) }
 
@@ -93,101 +88,222 @@ fun ProfileScreen(
                 onRetry = { viewModel.load(slug) },
                 modifier = Modifier.align(Alignment.Center),
             )
-            is UiState.Success -> {
-                val detail = current.data
-                Column(Modifier.fillMaxSize()) {
-                    AsyncImage(
-                        model = detail.bannerUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(200.dp),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp)
-                            .offset(y = (-40).dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        AsyncImage(
-                            model = detail.avatarUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(88.dp)
-                                .clip(CircleShape)
-                                .border(3.dp, KickColors.Background, CircleShape),
-                        )
-                        Column(
-                            modifier = Modifier.padding(top = 40.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                detail.username,
-                                color = KickColors.TextPrimary,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "${formatFollowers(detail.followersCount)} takipçi",
-                                color = KickColors.TextSecondary,
-                                fontSize = 14.sp,
-                            )
-                        }
-                        val canWatchLive = detail.isLive && detail.playbackUrl != null
-                        // Landing here with nothing focused strands the remote: no
-                        // arrow key has a starting point to move from. Focus the
-                        // live button when there is one, else the favorite button
-                        // — a channel can be offline and still have no live button.
-                        LaunchedEffect(detail.slug, canWatchLive) {
-                            val target = if (canWatchLive) watchFocusRequester else favoriteFocusRequester
-                            runCatching { target.requestFocus() }
-                        }
-                        if (canWatchLive) {
-                            val interactionSource = remember { MutableInteractionSource() }
-                            Button(
-                                onClick = { onWatchLive(detail.playbackUrl) },
-                                scale = ButtonDefaults.scale(
-                                    scale = 1f,
-                                    focusedScale = 1f,
-                                    pressedScale = 1f,
-                                    disabledScale = 1f,
-                                    focusedDisabledScale = 1f,
-                                ),
-                                interactionSource = interactionSource,
-                                modifier = Modifier
-                                    .padding(top = 40.dp)
-                                    .focusRequester(watchFocusRequester)
-                                    .focusBorder(interactionSource = interactionSource),
-                            ) {
-                                Text("● Canlı İzle")
-                            }
-                        }
-                        FavoriteButton(
-                            isFavorite = isFavorite,
-                            onClick = { viewModel.toggleFavorite(detail) },
-                            modifier = Modifier
-                                .padding(top = 40.dp)
-                                .focusRequester(favoriteFocusRequester),
+            is UiState.Success -> ProfileContent(
+                detail = current.data,
+                isFavorite = isFavorite,
+                clips = clips,
+                videos = videos,
+                onWatchLive = onWatchLive,
+                onToggleFavorite = { viewModel.toggleFavorite(current.data) },
+                onClipClick = onClipClick,
+                onVideoClick = onVideoClick,
+            )
+        }
+    }
+}
+
+/**
+ * The whole profile is one scrolling grid, banner included.
+ *
+ * Keeping the banner and the channel header outside the scroller pinned them
+ * in place and left the media grid squeezed into whatever height was left —
+ * on a 1080p TV that was barely more than one row. As full-width items they
+ * scroll away with everything else, so the media list gets the whole screen
+ * once the user moves down into it.
+ */
+@Composable
+private fun ProfileContent(
+    detail: ChannelDetail,
+    isFavorite: Boolean,
+    clips: List<Clip>?,
+    videos: List<Video>?,
+    onWatchLive: (playbackUrl: String) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onClipClick: (String) -> Unit,
+    onVideoClick: (String) -> Unit,
+) {
+    // A tab shows whenever its endpoint succeeded (list != null), even with
+    // zero results — only a failed/undocumented-endpoint fetch (null) hides
+    // it, per the design spec.
+    val availableTabs = buildList {
+        if (clips != null) add(ProfileTab.Clips)
+        if (videos != null) add(ProfileTab.Videos)
+    }
+    var selectedTab by remember(availableTabs) { mutableStateOf(availableTabs.firstOrNull()) }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        modifier = Modifier.fillMaxSize(),
+        // The horizontal inset applies to the banner too. On a TV that reads as
+        // an intentional overscan-safe margin rather than a cropped edge.
+        contentPadding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            ProfileHeader(
+                detail = detail,
+                isFavorite = isFavorite,
+                onWatchLive = onWatchLive,
+                onToggleFavorite = onToggleFavorite,
+            )
+        }
+
+        if (availableTabs.size > 1) {
+            item(key = "tabs", span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    availableTabs.forEach { tab ->
+                        TabChip(
+                            label = tab.label,
+                            isSelected = tab == selectedTab,
+                            onClick = { selectedTab = tab },
                         )
                     }
-                    if (detail.isLive && detail.liveTitle != null) {
-                        Text(
-                            detail.liveTitle,
-                            color = KickColors.TextPrimary,
-                            fontSize = 16.sp,
-                            modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-                        )
-                    }
-                    ProfileTabs(
-                        clips = clips,
-                        videos = videos,
-                        onClipClick = onClipClick,
-                        onVideoClick = onVideoClick,
-                    )
                 }
             }
+        }
+
+        when (selectedTab) {
+            ProfileTab.Clips -> {
+                val entries = clips.orEmpty()
+                if (entries.isEmpty()) {
+                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        EmptyState("Henüz clip yok", modifier = Modifier.fillMaxWidth().padding(32.dp))
+                    }
+                } else {
+                    items(entries, key = { it.id }) { clip ->
+                        ProfileMediaCard(
+                            title = clip.title,
+                            thumbnailUrl = clip.thumbnailUrl,
+                            subtitle = formatDuration(clip.durationSeconds),
+                            onClick = { onClipClick(clip.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            ProfileTab.Videos -> {
+                val entries = videos.orEmpty()
+                if (entries.isEmpty()) {
+                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        EmptyState("Henüz geçmiş yayın yok", modifier = Modifier.fillMaxWidth().padding(32.dp))
+                    }
+                } else {
+                    items(entries, key = { it.uuid }) { video ->
+                        ProfileMediaCard(
+                            title = video.title,
+                            thumbnailUrl = video.thumbnailUrl,
+                            subtitle = formatDuration(video.durationSeconds),
+                            onClick = { onVideoClick(video.uuid) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            null -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeader(
+    detail: ChannelDetail,
+    isFavorite: Boolean,
+    onWatchLive: (playbackUrl: String) -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    val watchFocusRequester = remember { FocusRequester() }
+    val favoriteFocusRequester = remember { FocusRequester() }
+    val canWatchLive = detail.isLive && detail.playbackUrl != null
+
+    // Landing here with nothing focused strands the remote: no arrow key has a
+    // starting point to move from. Focus the live button when there is one,
+    // else the favorite button — a channel can be offline and still have none.
+    LaunchedEffect(detail.slug, canWatchLive) {
+        val target = if (canWatchLive) watchFocusRequester else favoriteFocusRequester
+        runCatching { target.requestFocus() }
+    }
+
+    Column {
+        AsyncImage(
+            model = detail.bannerUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp)
+                .background(KickColors.SurfaceElevated),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().offset(y = (-40).dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            AsyncImage(
+                model = detail.avatarUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(CircleShape)
+                    .border(3.dp, KickColors.Background, CircleShape),
+            )
+            Column(
+                modifier = Modifier.padding(top = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    detail.username,
+                    color = KickColors.TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "${formatFollowers(detail.followersCount)} takipçi",
+                    color = KickColors.TextSecondary,
+                    fontSize = 14.sp,
+                )
+            }
+            if (canWatchLive) {
+                val interactionSource = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { onWatchLive(detail.playbackUrl) },
+                    scale = ButtonDefaults.scale(
+                        scale = 1f,
+                        focusedScale = 1f,
+                        pressedScale = 1f,
+                        disabledScale = 1f,
+                        focusedDisabledScale = 1f,
+                    ),
+                    interactionSource = interactionSource,
+                    modifier = Modifier
+                        .padding(top = 40.dp)
+                        .focusRequester(watchFocusRequester)
+                        .focusBorder(interactionSource = interactionSource),
+                ) {
+                    Text("● Canlı İzle")
+                }
+            }
+            FavoriteButton(
+                isFavorite = isFavorite,
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .padding(top = 40.dp)
+                    .focusRequester(favoriteFocusRequester),
+            )
+        }
+        if (detail.isLive && detail.liveTitle != null) {
+            Text(
+                detail.liveTitle,
+                color = KickColors.TextPrimary,
+                fontSize = 16.sp,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
         }
     }
 }
@@ -218,84 +334,6 @@ private fun FavoriteButton(
         modifier = modifier.focusBorder(interactionSource = interactionSource),
     ) {
         Text(if (isFavorite) "★ Favorilerden Çıkar" else "☆ Favorilere Ekle")
-    }
-}
-
-// A tab shows whenever its endpoint succeeded (list != null), even with zero
-// results — only a failed/undocumented-endpoint fetch (null) hides it, per
-// the design spec: failure hides the tab silently, an empty result shows an
-// empty-state message instead.
-@Composable
-private fun ProfileTabs(
-    clips: List<Clip>?,
-    videos: List<Video>?,
-    onClipClick: (String) -> Unit,
-    onVideoClick: (String) -> Unit,
-) {
-    val availableTabs = buildList {
-        if (clips != null) add(ProfileTab.Clips)
-        if (videos != null) add(ProfileTab.Videos)
-    }
-    if (availableTabs.isEmpty()) return
-
-    var selectedTab by remember(availableTabs) { mutableStateOf(availableTabs.first()) }
-
-    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
-        if (availableTabs.size > 1) {
-            Row(
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                availableTabs.forEach { tab ->
-                    TabChip(
-                        label = tab.label,
-                        isSelected = tab == selectedTab,
-                        onClick = { selectedTab = tab },
-                    )
-                }
-            }
-        }
-        val selectedItemsEmpty = when (selectedTab) {
-            ProfileTab.Clips -> clips.orEmpty().isEmpty()
-            ProfileTab.Videos -> videos.orEmpty().isEmpty()
-        }
-        if (selectedItemsEmpty) {
-            EmptyState(
-                message = when (selectedTab) {
-                    ProfileTab.Clips -> "Henüz clip yok"
-                    ProfileTab.Videos -> "Henüz geçmiş yayın yok"
-                },
-                modifier = Modifier.fillMaxWidth().padding(32.dp),
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when (selectedTab) {
-                    ProfileTab.Clips -> items(clips.orEmpty(), key = { it.id }) { clip ->
-                        ProfileMediaCard(
-                            title = clip.title,
-                            thumbnailUrl = clip.thumbnailUrl,
-                            subtitle = formatDuration(clip.durationSeconds),
-                            onClick = { onClipClick(clip.id) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    ProfileTab.Videos -> items(videos.orEmpty(), key = { it.uuid }) { video ->
-                        ProfileMediaCard(
-                            title = video.title,
-                            thumbnailUrl = video.thumbnailUrl,
-                            subtitle = formatDuration(video.durationSeconds),
-                            onClick = { onVideoClick(video.uuid) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

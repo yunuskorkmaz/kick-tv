@@ -12,4 +12,7 @@ Bir konuda bilgi ararken önce buraya bak. Aradığın burada yoksa,
 | Renk paleti ve focus davranışı | `docs/specs/2026-08-12-android-tv-native-rewrite-design.md#görsel-tasarım--tema` |
 | Kapsam dışı bırakılanlar | `docs/specs/2026-08-12-android-tv-native-rewrite-design.md#kapsam-dışı-gelecek-fikri` |
 | Faz 1 uygulama planı (tamamlandı) | `docs/plans/2026-08-12-android-tv-native-phase1.md` |
+| Otomatik güncelleme: imza zinciri, sürüm karşılaştırma, kurulum yolu | `docs/decisions/0003-otomatik-guncelleme-github-releases.md` |
+| TV akıcılığı: yapılan ayarlar, geri alınan tercihler, debug/release farkı | `docs/decisions/0004-tv-performans-ayarlari.md` |
+| Izgara sütun sayısı, profilin tek akış olması, avatar yedeği | `docs/decisions/0005-izgara-genisligi-profil-akisi-avatar-yedegi.md` |
 | Proje özeti, build komutu, mimari kararlar | `CLAUDE.md` |
