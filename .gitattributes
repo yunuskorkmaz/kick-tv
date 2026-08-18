@@ -1,0 +1,4 @@
+# Keep the Unix wrapper POSIX/LF so Linux CI can run it. Windows uses gradlew.bat.
+gradlew text eol=lf
+*.bat text eol=crlf
+gradle-wrapper.jar binary
