@@ -1,5 +1,7 @@
 package com.codeoxy.kicktv.di
 
+import com.codeoxy.kicktv.BuildConfig
+import com.codeoxy.kicktv.network.GitHubApi
 import com.codeoxy.kicktv.network.KickWebApi
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
@@ -14,16 +16,25 @@ import retrofit2.Retrofit
 import javax.inject.Singleton
 
 private const val WEB_BASE_URL = "https://kick.com/"
+private const val GITHUB_API_BASE_URL = "https://api.github.com/"
 
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
+    // Logging is debug-only: in release it would build a log line for every
+    // request on a device nobody is watching logcat on.
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient =
         OkHttpClient.Builder()
-            .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC })
+            .apply {
+                if (BuildConfig.DEBUG) {
+                    addInterceptor(
+                        HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC },
+                    )
+                }
+            }
             .build()
 
     // coerceInputValues: undocumented endpoints may send explicit nulls for
@@ -44,4 +55,16 @@ object NetworkModule {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(KickWebApi::class.java)
+
+    // Separate host from everything else in the app: this one serves the
+    // app's own release metadata, not Kick content.
+    @Provides
+    @Singleton
+    fun provideGitHubApi(client: OkHttpClient, json: Json): GitHubApi =
+        Retrofit.Builder()
+            .baseUrl(GITHUB_API_BASE_URL)
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(GitHubApi::class.java)
 }

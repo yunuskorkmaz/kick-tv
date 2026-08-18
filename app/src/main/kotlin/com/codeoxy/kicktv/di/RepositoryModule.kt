@@ -11,7 +11,10 @@ import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.search.SearchRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
+import com.codeoxy.kicktv.data.update.ApkInstaller
+import com.codeoxy.kicktv.data.update.UpdateRepository
 import com.codeoxy.kicktv.data.videos.VideosRepository
+import com.codeoxy.kicktv.network.GitHubApi
 import com.codeoxy.kicktv.network.KickWebApi
 import dagger.Module
 import dagger.Provides
@@ -75,4 +78,28 @@ object RepositoryModule {
         okHttpClient: OkHttpClient,
         json: Json,
     ): ChatRepository = ChatRepository(webApi, okHttpClient, json)
+
+    @Provides
+    @Singleton
+    fun provideUpdateRepository(
+        gitHubApi: GitHubApi,
+        @ApplicationContext context: Context,
+    ): UpdateRepository = UpdateRepository(
+        gitHubApi = gitHubApi,
+        // Read from the package manager rather than BuildConfig so it always
+        // describes the APK that is actually running.
+        installedVersionName = installedVersionName(context),
+    )
+
+    @Provides
+    @Singleton
+    fun provideApkInstaller(
+        @ApplicationContext context: Context,
+        okHttpClient: OkHttpClient,
+    ): ApkInstaller = ApkInstaller(context, okHttpClient)
 }
+
+private fun installedVersionName(context: Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+        .getOrNull()
+        .orEmpty()

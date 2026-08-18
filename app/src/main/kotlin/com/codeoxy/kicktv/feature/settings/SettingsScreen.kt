@@ -35,10 +35,19 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
+import com.codeoxy.kicktv.feature.update.UpdateUiState
+import com.codeoxy.kicktv.feature.update.UpdateViewModel
+import com.codeoxy.kicktv.feature.update.activityUpdateViewModel
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel = hiltViewModel(),
+    // Activity-scoped on purpose: a check started here has to reach the same
+    // state the update prompt reads.
+    updateViewModel: UpdateViewModel = activityUpdateViewModel(),
+) {
     val settings by viewModel.settings.collectAsState()
+    val updateState by updateViewModel.state.collectAsState()
 
     // Without this the remote lands on the rail with nothing selected here,
     // so arrow keys have nowhere to travel and the screen feels frozen.
@@ -82,7 +91,26 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 )
             }
         }
+
+        SettingSection(title = "Uygulama") {
+            SettingRow(
+                label = "Sürüm ${updateViewModel.installedVersionName}",
+                value = updateState.checkLabel(),
+                onClick = { updateViewModel.checkNow() },
+            )
+        }
     }
+}
+
+/**
+ * What the check row reports. The prompt itself handles everything from
+ * "update found" onwards, so those states just leave the row idle.
+ */
+private fun UpdateUiState.checkLabel(): String = when (this) {
+    UpdateUiState.Checking -> "Denetleniyor..."
+    UpdateUiState.UpToDate -> "Güncel"
+    is UpdateUiState.Available -> "Sürüm ${update.versionName} hazır"
+    else -> "Güncellemeleri kontrol et"
 }
 
 private fun FavoritesSortOrder.label(): String = when (this) {

@@ -1,0 +1,99 @@
+package com.codeoxy.kicktv.feature.update
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.codeoxy.kicktv.data.update.ApkInstaller
+import com.codeoxy.kicktv.data.update.AvailableUpdate
+import com.codeoxy.kicktv.data.update.InstallOutcome
+import com.codeoxy.kicktv.data.update.UpdateRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+sealed interface UpdateUiState {
+    data object Idle : UpdateUiState
+    data object Checking : UpdateUiState
+
+    /** Only ever reached from a manual check — a silent launch check returns to [Idle]. */
+    data object UpToDate : UpdateUiState
+
+    data class Available(val update: AvailableUpdate) : UpdateUiState
+    data class Downloading(val progress: Float) : UpdateUiState
+
+    /** Handed off to the system installer; the prompt is the user's to accept. */
+    data object AwaitingConfirmation : UpdateUiState
+
+    data class NeedsPermission(val message: String) : UpdateUiState
+    data class Failed(val message: String) : UpdateUiState
+}
+
+@HiltViewModel
+class UpdateViewModel @Inject constructor(
+    private val updateRepository: UpdateRepository,
+    private val apkInstaller: ApkInstaller,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val state: StateFlow<UpdateUiState> = _state
+
+    val installedVersionName: String = updateRepository.installedVersionName
+
+    // Once per process. A dialog that reappears every time the user passes
+    // back through Home would be worse than missing a release by one session.
+    private var launchCheckDone = false
+
+    fun checkOnLaunch() {
+        if (launchCheckDone) return
+        launchCheckDone = true
+        startCheck(announceUpToDate = false)
+    }
+
+    fun checkNow() = startCheck(announceUpToDate = true)
+
+    fun startDownload() {
+        val update = (_state.value as? UpdateUiState.Available)?.update ?: return
+        viewModelScope.launch {
+            _state.value = UpdateUiState.Downloading(0f)
+            val outcome = apkInstaller.downloadAndInstall(update) { progress ->
+                _state.value = UpdateUiState.Downloading(progress)
+            }
+            _state.value = when (outcome) {
+                InstallOutcome.HandedToSystem -> UpdateUiState.AwaitingConfirmation
+                InstallOutcome.NeedsUnknownSourcesPermission -> UpdateUiState.NeedsPermission(
+                    "Kurulum için bu uygulamaya \"bilinmeyen kaynaklardan yükleme\" izni vermen gerekiyor.",
+                )
+                is InstallOutcome.Failed -> UpdateUiState.Failed("Güncelleme indirilemedi.")
+            }
+        }
+    }
+
+    fun openPermissionSettings() {
+        if (!apkInstaller.openUnknownSourcesSettings()) {
+            // Stripped TV firmware sometimes has no reachable settings screen
+            // for this, so the only honest thing left is to say so.
+            _state.value = UpdateUiState.Failed(
+                "Bu cihazda izin ekranı açılamadı. Ayarlar > Güvenlik bölümünden bilinmeyen " +
+                    "kaynaklara izin verip tekrar dene.",
+            )
+        }
+    }
+
+    fun dismiss() {
+        _state.value = UpdateUiState.Idle
+    }
+
+    private fun startCheck(announceUpToDate: Boolean) {
+        if (_state.value is UpdateUiState.Checking || _state.value is UpdateUiState.Downloading) return
+        viewModelScope.launch {
+            _state.value = UpdateUiState.Checking
+            val update = updateRepository.checkForUpdate()
+            _state.value = when {
+                update != null -> UpdateUiState.Available(update)
+                announceUpToDate -> UpdateUiState.UpToDate
+                else -> UpdateUiState.Idle
+            }
+        }
+    }
+}

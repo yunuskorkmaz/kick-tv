@@ -7,6 +7,18 @@ plugins {
     kotlin("kapt")
 }
 
+// The release tag is the single source of truth for the version, and
+// versionCode is derived from it so the two can never drift apart. Android
+// refuses an update whose versionCode did not increase, and the in-app
+// updater compares the same major.minor.patch against the GitHub release.
+//
+// The publishing job passes the tag through -PappVersionName=1.2.0; the
+// literal below is what local builds use.
+val appVersionName = (findProperty("appVersionName") as String?)?.removePrefix("v") ?: "1.0.0"
+val appVersionCode = appVersionName.split(".").let { (major, minor, patch) ->
+    major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
+}
+
 android {
     namespace = "com.codeoxy.kicktv"
     compileSdk = 35
@@ -15,8 +27,8 @@ android {
         applicationId = "com.codeoxy.kicktv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     buildTypes {
@@ -28,6 +40,8 @@ android {
 
     buildFeatures {
         compose = true
+        // Needed for BuildConfig.DEBUG, which gates the HTTP logging interceptor.
+        buildConfig = true
     }
 
     compileOptions {
@@ -48,7 +62,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.tv.foundation)
-    implementation("androidx.compose.material:material-icons-extended")
+    // Core, not extended: the rail needs five icons, and the extended artifact
+    // ships thousands of vector classes to provide them.
+    implementation("androidx.compose.material:material-icons-core")
     implementation(libs.lifecycle.viewmodel.compose)
 
     implementation(libs.retrofit.core)
