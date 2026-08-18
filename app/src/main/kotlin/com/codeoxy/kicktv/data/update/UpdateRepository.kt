@@ -52,18 +52,22 @@ class UpdateRepository(
         }
         if (candidate <= installed) return null
 
-        val apk = release.assets.firstOrNull {
-            it.browser_download_url != null && it.name?.endsWith(".apk", ignoreCase = true) == true
-        }
-        if (apk?.browser_download_url == null) {
+        val apk = release.assets.firstOrNull { it.name?.endsWith(".apk", ignoreCase = true) == true }
+        if (apk == null) {
             Log.w(TAG, "Release ${release.tag_name} has no APK asset, skipping")
+            return null
+        }
+        val downloadUrl = apk.url?.takeIf { it.isNotBlank() }
+            ?: apk.browser_download_url?.takeIf { it.isNotBlank() }
+        if (downloadUrl == null) {
+            Log.w(TAG, "Release ${release.tag_name} has no APK download URL, skipping")
             return null
         }
 
         return AvailableUpdate(
             versionName = candidate.toString(),
             releaseNotes = release.body?.trim()?.takeIf { it.isNotEmpty() },
-            downloadUrl = apk.browser_download_url,
+            downloadUrl = downloadUrl,
             sizeBytes = apk.size,
         )
     }

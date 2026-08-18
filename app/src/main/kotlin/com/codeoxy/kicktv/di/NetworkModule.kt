@@ -9,6 +9,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -29,9 +30,16 @@ object NetworkModule {
     fun provideOkHttpClient(): OkHttpClient =
         OkHttpClient.Builder()
             .apply {
+                val token = BuildConfig.GITHUB_UPDATE_TOKEN
+                if (token.isNotBlank()) {
+                    addInterceptor(githubAuthInterceptor(token))
+                }
                 if (BuildConfig.DEBUG) {
                     addInterceptor(
-                        HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC },
+                        HttpLoggingInterceptor().apply {
+                            level = HttpLoggingInterceptor.Level.BASIC
+                            redactHeader("Authorization")
+                        },
                     )
                 }
             }
@@ -67,4 +75,18 @@ object NetworkModule {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(GitHubApi::class.java)
+}
+
+/** Only GitHub sees this; Kick requests stay credential-free. */
+private fun githubAuthInterceptor(token: String) = Interceptor { chain ->
+    val request = chain.request()
+    val host = request.url.host
+    if (host != "api.github.com" && host != "github.com") {
+        return@Interceptor chain.proceed(request)
+    }
+    chain.proceed(
+        request.newBuilder()
+            .header("Authorization", "Bearer $token")
+            .build(),
+    )
 }

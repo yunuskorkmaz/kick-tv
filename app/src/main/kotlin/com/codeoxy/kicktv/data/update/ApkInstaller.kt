@@ -129,7 +129,12 @@ class ApkInstaller(
         update: AvailableUpdate,
         onProgress: (Float) -> Unit,
     ) {
-        val request = Request.Builder().url(update.downloadUrl).build()
+        val request = Request.Builder()
+            .url(update.downloadUrl)
+            // Private GitHub assets: the JSON `url` only yields bytes with this
+            // Accept. Harmless on a public browser_download_url.
+            .header("Accept", "application/octet-stream")
+            .build()
         downloadClient.newCall(request).execute().use { response ->
             val body = response.body
             if (!response.isSuccessful || body == null) {

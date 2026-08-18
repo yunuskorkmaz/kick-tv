@@ -15,6 +15,10 @@ data class GitHubReleaseDto(
 @Serializable
 data class GitHubAssetDto(
     val name: String? = null,
+    // Private repos: `url` (api.github.com/.../assets/{id}) with
+    // Authorization + Accept: application/octet-stream. The browser
+    // link needs a logged-in cookie and 404s from the TV.
+    val url: String? = null,
     val browser_download_url: String? = null,
     val size: Long = 0,
 )

@@ -22,6 +22,7 @@ private class FakeGitHubApi(
 private fun release(
     tag: String?,
     assetName: String? = "kick-tv-release.apk",
+    apiUrl: String? = "https://api.github.com/repos/yunuskorkmaz/kick-tv/releases/assets/1",
     downloadUrl: String? = "https://github.com/yunuskorkmaz/kick-tv/releases/download/x/app.apk",
     size: Long = 12_582_912,
     body: String? = "Yeni: otomatik güncelleme",
@@ -32,7 +33,14 @@ private fun release(
     body = body,
     draft = draft,
     prerelease = prerelease,
-    assets = listOf(GitHubAssetDto(name = assetName, browser_download_url = downloadUrl, size = size)),
+    assets = listOf(
+        GitHubAssetDto(
+            name = assetName,
+            url = apiUrl,
+            browser_download_url = downloadUrl,
+            size = size,
+        ),
+    ),
 )
 
 class UpdateRepositoryTest {
@@ -46,6 +54,23 @@ class UpdateRepositoryTest {
         assertEquals("1.1.0", update?.versionName)
         assertEquals("Yeni: otomatik güncelleme", update?.releaseNotes)
         assertEquals(12_582_912L, update?.sizeBytes)
+        assertEquals(
+            "https://api.github.com/repos/yunuskorkmaz/kick-tv/releases/assets/1",
+            update?.downloadUrl,
+        )
+    }
+
+    @Test
+    fun `falls back to the browser url when the API asset url is missing`() = runTest {
+        val repo = UpdateRepository(
+            FakeGitHubApi(release("v1.1.0", apiUrl = null)),
+            installedVersionName = "1.0.0",
+        )
+
+        assertEquals(
+            "https://github.com/yunuskorkmaz/kick-tv/releases/download/x/app.apk",
+            repo.checkForUpdate()?.downloadUrl,
+        )
     }
 
     @Test
@@ -89,7 +114,7 @@ class UpdateRepositoryTest {
     @Test
     fun `skips an APK asset with no download url`() = runTest {
         val repo = UpdateRepository(
-            FakeGitHubApi(release("v2.0.0", downloadUrl = null)),
+            FakeGitHubApi(release("v2.0.0", apiUrl = null, downloadUrl = null)),
             installedVersionName = "1.0.0",
         )
 

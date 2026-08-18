@@ -17,8 +17,17 @@ keystore kaybedilirse zincir kopar.
 ## Karar
 
 Sürüm denetimi `api.github.com/repos/yunuskorkmaz/kick-tv/releases/latest`
-üzerinden yapılıyor, token yok — repo public. APK, release asset'inden
-indirilip `PackageInstaller` oturumuna doğrudan stream ediliyor.
+üzerinden yapılıyor. Repo private; istekler fine-grained PAT taşır
+(`Contents: Read`, yalnızca bu repo, hesap izni yok). Token git'e girmez:
+`local.properties` / `RELEASE_READ_TOKEN` / CI secret, build'de
+`BuildConfig.GITHUB_UPDATE_TOKEN`. APK içinden çıkarılabilir — kilit değil,
+public Releases yerine dar kapı. Kick isteğine bu header hiç eklenmez.
+
+APK, asset'in API `url` alanından (`Accept: application/octet-stream`)
+`PackageInstaller` oturumuna doğrudan stream edilir. `browser_download_url`
+private repoda oturum çerezi ister; TV'de 404 olur.
+
+Token yoksa denetim 404'te fail-soft `null` döner; ekranda hata yok.
 
 - **Karşılaştırma:** release tag'i ve kurulu `versionName` `major.minor.patch`
   olarak parse edilip sayısal karşılaştırılıyor (`AppVersion`). String
@@ -47,6 +56,30 @@ Elenen alternatifler:
 - **Sürüm karşılaştırmasını asset adındaki versionCode'dan okumak:** Tag'i tek
   doğruluk kaynağı yapmak daha az koordinasyon istiyor.
 - **Kendi güncelleme sunucumuz:** Backend yok ve istenmiyor (bkz. `0002`).
+- **Public repo / ayrı public APK reposu:** Ev kullanımı için kaynak ve
+  APK internette listelenmesin diye elendi. Private Releases + dar PAT.
+
+## Token
+
+GitHub → Settings → Developer settings → Fine-grained tokens:
+
+- Resource owner: sen, repository: yalnızca `kick-tv`
+- Repository permissions: **Contents: Read** (Release asset için GitHub'ın
+  verdiği en dar kutu; kaynak da okunur — o yüzden token sızarsa iptal et)
+- Account permissions: hiçbiri
+- Expiration: bir süre koy, bitince yenile + yeni APK
+
+```
+# local.properties (gitignored)
+githubUpdateToken=github_pat_...
+```
+
+```
+gh secret set RELEASE_READ_TOKEN
+```
+
+CI `assembleRelease` bu secret olmadan APK basmaz. `v1.0.2` token'sız çıktı;
+TV'nin kendini güncellemesi bir sonraki tag'den itibaren.
 
 ## Bilinen açık uçlar
 

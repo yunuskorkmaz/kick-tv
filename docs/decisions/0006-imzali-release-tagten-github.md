@@ -25,11 +25,13 @@ CI secrets bir kerelik:
 base64 < keystore/kick-tv-release.jks | tr -d '\n' | gh secret set KEYSTORE_BASE64
 gh secret set KEYSTORE_PASSWORD   # storePassword, stdin
 gh secret set KEY_PASSWORD        # keyPassword, stdin
+gh secret set RELEASE_READ_TOKEN  # fine-grained PAT, Contents: Read, bu repo
 ```
 
 **Sürüm tag'dir.** `v1.2.0` push edilince workflow `-PappVersionName=1.2.0`
-ile `assembleRelease` çalıştırır. `versionCode` hâlâ `versionName`'den türüyor.
-Yerel debug `1.0.0` kalır; televizyona giden her APK bir tag'den gelir.
+ile `assembleRelease` çalıştırır; `RELEASE_READ_TOKEN` APK'ya gömülür.
+`versionCode` hâlâ `versionName`'den türüyor. Yerel debug `1.0.0` kalır;
+televizyona giden her APK bir tag'den gelir.
 
 **Asset adı `.apk` ile biter.** `kick-tv-1.2.0.apk` — `UpdateRepository` uzantıya
 göre seçer. Draft/prerelease basılmaz.
