@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -87,7 +88,12 @@ fun ChatPanel(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatMessageRow(message: ChatMessage, emoteUrlsByName: Map<String, String>) {
-    val parts = splitIntoParts(message.content, emoteUrlsByName)
+    // A message's text never changes, so the regex scan belongs to the id,
+    // not to the recomposition. Without this every visible row re-parses
+    // itself each time the panel publishes a new batch.
+    val parts = remember(message.id, emoteUrlsByName) {
+        splitIntoParts(message.content, emoteUrlsByName)
+    }
     // Emotes render as images, so the message can't be a single Text —
     // FlowRow keeps words and emotes on the same wrapped lines.
     FlowRow(verticalArrangement = Arrangement.Center) {

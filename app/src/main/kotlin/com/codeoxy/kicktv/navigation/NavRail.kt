@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Grid4x4
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -26,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathData
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -42,9 +43,36 @@ private data class RailItem(
     val label: String,
 )
 
+/**
+ * Four squares in a 24dp viewport. Declared here rather than pulled from
+ * material-icons-extended: that artifact ships thousands of vectors to give
+ * us this one, and the DEX it adds is paid for on every class load.
+ */
+private val CategoriesGridIcon: ImageVector = ImageVector.Builder(
+    name = "CategoriesGrid",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    listOf(3f to 3f, 13f to 3f, 3f to 13f, 13f to 13f).forEach { (left, top) ->
+        addPath(
+            pathData = PathData {
+                moveTo(left, top)
+                horizontalLineToRelative(8f)
+                verticalLineToRelative(8f)
+                horizontalLineToRelative(-8f)
+                close()
+            },
+            // Overridden by Icon's tint; only the shape matters here.
+            fill = SolidColor(Color.Black),
+        )
+    }
+}.build()
+
 private val railItems = listOf(
     RailItem(Destination.Home, Icons.Default.Home, "Ana Sayfa"),
-    RailItem(Destination.Categories, Icons.Default.Grid4x4, "Kategoriler"),
+    RailItem(Destination.Categories, CategoriesGridIcon, "Kategoriler"),
     RailItem(Destination.Favorites, Icons.Default.Star, "Favoriler"),
     RailItem(Destination.Search, Icons.Default.Search, "Arama"),
     RailItem(Destination.Settings, Icons.Default.Settings, "Ayarlar"),

@@ -7,6 +7,7 @@ import com.codeoxy.kicktv.data.chat.ChatRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,12 @@ import javax.inject.Inject
 // Trimmed so a long session can't grow the list without bound on a low-RAM
 // TV box; the overlay only ever shows the newest handful anyway.
 private const val MAX_CHAT_MESSAGES = 150
+
+// A busy channel produces messages faster than the screen redraws, and every
+// publish costs a copy of the whole window plus a recomposition of the panel —
+// all while the video decoder is working. Publishing on a cadence instead of
+// per message keeps that off the critical path without dropping anything.
+private const val CHAT_PUBLISH_INTERVAL_MS = 250L
 
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -58,11 +65,27 @@ class PlayerViewModel @Inject constructor(
             // No chatroom id means chat is unavailable for this channel —
             // the overlay just stays empty rather than erroring.
             val chatroomId = chatRepository.getChatroomId(slug) ?: return@launch
+
+            // Both coroutines below are children of this one and so share its
+            // main-thread dispatcher; the window needs no synchronisation.
+            val window = ArrayDeque<ChatMessage>()
+            var hasUnpublished = false
+
             chatRepository.messages(chatroomId)
                 .onEach { message ->
-                    _messages.value = (_messages.value + message).takeLast(MAX_CHAT_MESSAGES)
+                    window.addLast(message)
+                    if (window.size > MAX_CHAT_MESSAGES) window.removeFirst()
+                    hasUnpublished = true
                 }
                 .launchIn(this)
+
+            while (true) {
+                delay(CHAT_PUBLISH_INTERVAL_MS)
+                if (hasUnpublished) {
+                    hasUnpublished = false
+                    _messages.value = window.toList()
+                }
+            }
         }
     }
 

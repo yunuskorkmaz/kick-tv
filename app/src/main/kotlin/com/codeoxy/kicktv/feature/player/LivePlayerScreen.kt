@@ -160,14 +160,12 @@ private fun LivePlayback(
     var isChatVisible by remember(chatEnabledByDefault) { mutableStateOf(chatEnabledByDefault) }
 
     val player = remember {
+        // No minimum video size: flooring ABR at 720p stopped the emulator
+        // from redrawing Kick's tiny renditions at the right scale, but on a
+        // real TV box it takes away the player's only way to cope with a slow
+        // network or a struggling decoder — it rebuffers and drops frames
+        // instead of stepping down. A real quality picker is Phase 2.
         ExoPlayer.Builder(context).build().apply {
-            // Dropping to Kick's tiny renditions makes the emulator's decoder
-            // draw them at the old scale (spontaneous "zoom"), so ABR is
-            // floored at 720p. A real quality picker is Phase 2.
-            trackSelectionParameters = trackSelectionParameters
-                .buildUpon()
-                .setMinVideoSize(1280, 720)
-                .build()
             setMediaItem(MediaItem.fromUri(detail.playbackUrl!!))
             prepare()
             playWhenReady = true
