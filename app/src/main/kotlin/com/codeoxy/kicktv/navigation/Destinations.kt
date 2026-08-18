@@ -1,10 +1,16 @@
 package com.codeoxy.kicktv.navigation
 
+import android.net.Uri
+
 sealed class Destination(val route: String) {
     data object Home : Destination("home")
     data object Categories : Destination("categories")
-    data object CategoryDetail : Destination("categories/{slug}") {
-        fun createRoute(slug: String) = "categories/$slug"
+    // The name rides along so the detail screen can show a heading without a
+    // second request — the categories grid already has it. Encoded because
+    // names carry spaces and punctuation ("Grand Theft Auto V").
+    data object CategoryDetail : Destination("categories/{slug}?name={name}") {
+        fun createRoute(slug: String, name: String) =
+            "categories/$slug?name=${Uri.encode(name)}"
     }
     data object Favorites : Destination("favorites")
     data object Search : Destination("search")

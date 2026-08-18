@@ -3,6 +3,7 @@ package com.codeoxy.kicktv.feature.settings
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.codeoxy.kicktv.data.settings.ChatDisplayMode
 import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
 import com.codeoxy.kicktv.data.settings.Settings
 import com.codeoxy.kicktv.data.settings.SettingsRepository
@@ -26,6 +27,13 @@ class SettingsViewModel @Inject constructor(
             // Local-only write; a failure must not take the screen down.
             runCatching { repository.toggleChatEnabledByDefault() }
                 .onFailure { Log.w("SettingsViewModel", "Failed to save chat default", it) }
+        }
+    }
+
+    fun setChatDisplayMode(mode: ChatDisplayMode) {
+        viewModelScope.launch {
+            runCatching { repository.setChatDisplayMode(mode) }
+                .onFailure { Log.w("SettingsViewModel", "Failed to save chat display mode", it) }
         }
     }
 

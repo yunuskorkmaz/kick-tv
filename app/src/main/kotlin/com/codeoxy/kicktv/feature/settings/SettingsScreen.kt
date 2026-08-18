@@ -34,6 +34,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.data.settings.ChatDisplayMode
 import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
 
 @Composable
@@ -67,6 +68,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 onClick = { viewModel.toggleChatEnabledByDefault() },
                 modifier = Modifier.focusRequester(firstRowFocusRequester),
             )
+            ChatDisplayMode.entries.forEach { mode ->
+                val isSelected = settings.chatDisplayMode == mode
+                SettingRow(
+                    label = mode.label(),
+                    value = if (isSelected) "● Seçili" else "○",
+                    isSelected = isSelected,
+                    onClick = { viewModel.setChatDisplayMode(mode) },
+                )
+            }
         }
 
         SettingSection(title = "Favoriler") {
@@ -83,6 +93,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             }
         }
     }
+}
+
+private fun ChatDisplayMode.label(): String = when (this) {
+    ChatDisplayMode.OVERLAY -> "Sohbet yayının üstünde"
+    ChatDisplayMode.THEATRE -> "Sohbet yanda (tiyatro modu)"
 }
 
 private fun FavoritesSortOrder.label(): String = when (this) {

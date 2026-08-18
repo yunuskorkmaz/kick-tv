@@ -2,6 +2,7 @@ package com.codeoxy.kicktv.data.categories
 
 import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.BannerImageDto
+import com.codeoxy.kicktv.network.dto.CategoryDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
 import com.codeoxy.kicktv.network.dto.LivestreamDto
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
@@ -66,10 +67,25 @@ class CategoriesRepositoryTest {
     }
 
     @Test
-    fun `getCategoryLivestreams maps the featured-livestreams shape filtered by subcategory`() = runTest {
-        coEvery { webApi.getCategoryLivestreams(lang = "tr", subcategory = "just-chatting", page = 1) } returns FeaturedLivestreamsResponse(
+    fun `getCategoryLivestreams keeps only the entries of the requested category`() = runTest {
+        // Kick has no working category-livestreams endpoint, so the featured
+        // feed is filtered by category slug instead.
+        coEvery { webApi.getFeaturedLivestreams(page = 1) } returns FeaturedLivestreamsResponse(
             current_page = 1,
-            data = listOf(LivestreamDto(slug = "elraenn", session_title = "Ranked climb", viewer_count = 1800)),
+            data = listOf(
+                LivestreamDto(
+                    slug = "elraenn",
+                    session_title = "Ranked climb",
+                    viewer_count = 1800,
+                    categories = listOf(CategoryDto(name = "Just Chatting", slug = "just-chatting")),
+                ),
+                LivestreamDto(
+                    slug = "someone-else",
+                    session_title = "Valorant grind",
+                    viewer_count = 900,
+                    categories = listOf(CategoryDto(name = "VALORANT", slug = "valorant")),
+                ),
+            ),
             next_page_url = null,
         )
 
@@ -77,6 +93,31 @@ class CategoriesRepositoryTest {
 
         assertEquals(1, page.channels.size)
         assertEquals("elraenn", page.channels.first().slug)
+        // The count the featured feed carries survives the filter — this is
+        // the whole reason for going through it.
+        assertEquals(1800, page.channels.first().viewerCount)
         assertEquals(false, page.hasNextPage)
+    }
+
+    @Test
+    fun `getCategoryLivestreams returns an empty page when the category is absent`() = runTest {
+        // A featured page can hold nothing from the chosen category; that is a
+        // normal state, not an error. The paging source walks on to the next.
+        coEvery { webApi.getFeaturedLivestreams(page = 2) } returns FeaturedLivestreamsResponse(
+            current_page = 2,
+            data = listOf(
+                LivestreamDto(
+                    slug = "someone-else",
+                    session_title = "Valorant grind",
+                    categories = listOf(CategoryDto(name = "VALORANT", slug = "valorant")),
+                ),
+            ),
+            next_page_url = "https://kick.com/stream/featured-livestreams/tr?page=3",
+        )
+
+        val page = repo.getCategoryLivestreams(slug = "just-chatting", page = 2)
+
+        assertEquals(emptyList<String>(), page.channels.map { it.slug })
+        assertEquals(true, page.hasNextPage)
     }
 }

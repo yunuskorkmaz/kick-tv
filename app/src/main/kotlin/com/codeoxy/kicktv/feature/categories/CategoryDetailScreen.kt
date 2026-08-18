@@ -3,6 +3,7 @@ package com.codeoxy.kicktv.feature.categories
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
@@ -31,6 +34,7 @@ import com.codeoxy.kicktv.feature.home.LiveChannelCard
 @Composable
 fun CategoryDetailScreen(
     slug: String,
+    categoryName: String,
     onChannelClick: (String) -> Unit,
     viewModel: CategoryDetailViewModel = hiltViewModel(),
 ) {
@@ -64,25 +68,35 @@ fun CategoryDetailScreen(
                 )
             }
             else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(5),
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(count = channels.itemCount, key = channels.itemKey { it.slug }) { index ->
-                        val channel = channels[index]
-                        if (channel != null) {
-                            LiveChannelCard(
-                                channel = channel,
-                                onClick = { onChannelClick(channel.slug) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        if (index == 0) Modifier.focusRequester(firstCardFocusRequester)
-                                        else Modifier,
-                                    ),
-                            )
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    // Plain Text, never focusable — the first card has to stay
+                    // the D-pad entry point for this screen.
+                    Text(
+                        text = categoryName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = KickColors.TextPrimary,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                    )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(5),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(count = channels.itemCount, key = channels.itemKey { it.slug }) { index ->
+                            val channel = channels[index]
+                            if (channel != null) {
+                                LiveChannelCard(
+                                    channel = channel,
+                                    onClick = { onChannelClick(channel.slug) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (index == 0) Modifier.focusRequester(firstCardFocusRequester)
+                                            else Modifier,
+                                        ),
+                                )
+                            }
                         }
                     }
                 }

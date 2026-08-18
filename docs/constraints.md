@@ -9,5 +9,14 @@ Bu dosyadaki her madde bağlayıcıdır. Not değil, kuraldır.
 - **Credential yok.** Kick OAuth API'si (`/public/v2/*`) kapsam dışı. Her şey belgelenmemiş web endpoint'lerinden (`/api/v1,v2/*`, `/stream/*`) geliyor. Kod tabanına token/anahtar girmez.
 - **Renk token'ları sabit.** `KickColors` dışında hard-coded renk yazma. Zemin `#0B0E0F`, yüzey `#14171A`, yükseltilmiş `#1E2225`, vurgu `#53FC18`, vurgu-metin `#0B0E0F`, metin `#F5F5F5` / `#9BA1A6`, canlı `#FF3B30`.
 - **Windows'ta build PowerShell ile.** Git Bash `gradlew`'da cygpath hatası veriyor. `.\gradlew.bat assembleDebug testDebugUnitTest`.
+- **Kategori bazlı canlı yayın ucu yok.** Kategori detayı, `featured-livestreams`
+  feed'ini `categories[].slug` ile filtreleyerek kuruluyor. Denenip elenenler
+  (2026-08-14 ölçümü): `featured-livestreams?subcategory=` filtreyi sessizce yok
+  sayıyor; `/stream/livestreams?subcategory=` filtreliyor ama yalnızca 0 izleyicili
+  boş kanallardan oluşan başka bir havuz veriyor (üç kaynakla çapraz doğrulandı);
+  `sort=viewers` boş liste, `order=viewers`/`sort_by=viewers` yok sayılıyor;
+  `/api/v1/subcategories/{slug}` 403, `/api/v2/categories/{slug}` 404. Bunları
+  tekrar deneme. Kabul edilen sınır: kategori detayı yalnızca featured havuzuna
+  giren yayıncıları gösterir, o kategorinin tamamını değil.
 - **Spec'teki endpoint envanteri kısmen yanlış.** Bazı belgelenmiş yollar 404 veriyor veya auth istiyor; çalışanlar canlı API'yi yoklayarak bulundu. Bir yolu spec'ten alıp güvenmeden önce koddaki mevcut kullanıma bak.
 - **Spekülatif soyutlama yok.** Feature flag, bu fazın kapsamında olmayan ekran/endpoint için hazırlık kodu yazma.

@@ -55,9 +55,15 @@ fun KickNavHost() {
                     val poppedBack = navController.popBackStack(destination.route, inclusive = false)
                     if (!poppedBack) {
                         navController.navigate(destination.route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            popUpTo(navController.graph.startDestinationId)
                             launchSingleTop = true
-                            restoreState = true
+                            // Deliberately not restoreState: a saved stack comes
+                            // back at whatever screen the tab was left on, so
+                            // Kategoriler would reopen a category's detail
+                            // instead of the category list. Pressing a rail item
+                            // means "take me to this section", so it lands on the
+                            // section's root. Back still walks detail → list
+                            // inside the tab.
                         }
                     }
                 }
@@ -76,15 +82,19 @@ fun KickNavHost() {
             }
             composable(Destination.Categories.route) {
                 CategoriesScreen(
-                    onCategoryClick = { slug ->
-                        navController.navigate(Destination.CategoryDetail.createRoute(slug))
+                    onCategoryClick = { slug, name ->
+                        navController.navigate(Destination.CategoryDetail.createRoute(slug, name))
                     },
                 )
             }
             composable(Destination.CategoryDetail.route) { entry ->
                 val slug = entry.arguments?.getString("slug").orEmpty()
+                // Falls back to the slug if the name is missing — a heading
+                // reading "just-chatting" beats no heading at all.
+                val name = entry.arguments?.getString("name").orEmpty().ifEmpty { slug }
                 CategoryDetailScreen(
                     slug = slug,
+                    categoryName = name,
                     onChannelClick = { channelSlug ->
                         navController.navigate(Destination.LivePlayer.createRoute(channelSlug))
                     },
@@ -96,10 +106,11 @@ fun KickNavHost() {
                         navController.navigate(Destination.LivePlayer.createRoute(slug))
                     },
                     onBrowseLive = {
+                        // Same as a rail press: land on Home's root, not on
+                        // whatever screen Home was last left on.
                         navController.navigate(Destination.Home.route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            popUpTo(navController.graph.startDestinationId)
                             launchSingleTop = true
-                            restoreState = true
                         }
                     },
                 )

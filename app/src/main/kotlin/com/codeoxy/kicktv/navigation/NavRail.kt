@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,12 +21,18 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -53,6 +58,10 @@ private val railItems = listOf(
 private val RAIL_WIDTH_COLLAPSED = 72.dp
 private val RAIL_WIDTH_EXPANDED = 220.dp
 
+// Long enough to cover the frame or two where focus is in flight between two
+// rail items, short enough that leaving the rail still feels immediate.
+private const val FOCUS_HANDOVER_GRACE_MS = 120L
+
 /**
  * Android TV Home-style rail: collapsed to icons-only, expands to show
  * labels while any of its items holds D-pad focus, and collapses again the
@@ -64,12 +73,31 @@ fun NavRail(currentRoute: String?, onNavigate: (Destination) -> Unit) {
     val itemInteractionSources = railItems.associateWith { item ->
         remember(item.destination) { MutableInteractionSource() }
     }
-    val isRailFocused = itemInteractionSources.values.any { it.collectIsFocusedAsState().value }
+
+    // Whether focus is anywhere inside the rail, read from the container
+    // rather than from the items. Per-item focus flickers off for a frame
+    // while focus travels between two items, and drops to the rail entirely
+    // while a screen transition tears the old content down — either one
+    // would make the rail expand or collapse on its own.
+    var railHasFocus by remember { mutableStateOf(false) }
+    var isRailExpanded by remember { mutableStateOf(false) }
+
+    // A frame of "nothing focused" is a handover, not a departure: only a
+    // gap that outlasts it actually means focus left the rail.
+    LaunchedEffect(railHasFocus) {
+        if (railHasFocus) {
+            isRailExpanded = true
+        } else {
+            delay(FOCUS_HANDOVER_GRACE_MS)
+            isRailExpanded = false
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxHeight()
-            .width(if (isRailFocused) RAIL_WIDTH_EXPANDED else RAIL_WIDTH_COLLAPSED)
+            .onFocusChanged { railHasFocus = it.hasFocus }
+            .width(if (isRailExpanded) RAIL_WIDTH_EXPANDED else RAIL_WIDTH_COLLAPSED)
             .animateContentSize(animationSpec = tween(durationMillis = 150))
             .background(KickColors.SurfaceElevated)
             .padding(vertical = 20.dp, horizontal = 12.dp),
@@ -117,11 +145,11 @@ fun NavRail(currentRoute: String?, onNavigate: (Destination) -> Unit) {
                 ) {
                     Icon(
                         imageVector = item.icon,
-                        contentDescription = if (isRailFocused) null else item.label,
+                        contentDescription = if (isRailExpanded) null else item.label,
                         tint = if (isActive) KickColors.Accent else KickColors.TextSecondary,
                         modifier = Modifier.size(24.dp),
                     )
-                    if (isRailFocused) {
+                    if (isRailExpanded) {
                         Text(
                             text = item.label,
                             color = if (isActive) KickColors.Accent else KickColors.TextPrimary,
