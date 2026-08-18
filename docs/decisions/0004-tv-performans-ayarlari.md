@@ -69,7 +69,8 @@ Bu dosyadaki hiçbir madde, asıl farkı kapatmaz. Sıradaki iki adım build
 hattında ve ölçümü onlar belirler:
 
 1. Kurulabilir imzalı release build (bkz. #26'nın yayın hattı bölümü).
-2. Baseline Profile + `androidx.profileinstaller`. Şu an ikisi de yok; bu
-   olmadan release build'de bile ilk açılış ve ilk kaydırma jank'li olur.
+2. Baseline Profile + `androidx.profileinstaller`. Installer bağımlılığı
+   eklendi; gerçek `baseline-prof.txt` makrobenchmark ile, ilk imzalı
+   release bir TV'ye kurulduktan sonra üretilir (bkz. `0006`).
 
 Bu iki adım atılmadan "Compose yeterince hızlı değil" sonucuna varılamaz.

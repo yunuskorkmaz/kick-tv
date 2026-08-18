@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -19,6 +21,15 @@ val appVersionCode = appVersionName.split(".").let { (major, minor, patch) ->
     major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
 }
 
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use(::load)
+    }
+}
+fun keystoreValue(name: String): String? =
+    System.getenv("KICKTV_${name.uppercase()}") ?: keystoreProperties.getProperty(name)
+
 android {
     namespace = "com.codeoxy.kicktv"
     compileSdk = 35
@@ -31,10 +42,30 @@ android {
         versionName = appVersionName
     }
 
+    val releaseStoreFile = keystoreValue("storeFile")?.let { rootProject.file(it) }
+    val canSignRelease = releaseStoreFile?.isFile == true &&
+        !keystoreValue("storePassword").isNullOrBlank() &&
+        !keystoreValue("keyAlias").isNullOrBlank() &&
+        !keystoreValue("keyPassword").isNullOrBlank()
+
+    if (canSignRelease) {
+        signingConfigs {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = keystoreValue("storePassword")
+                keyAlias = keystoreValue("keyAlias")
+                keyPassword = keystoreValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (canSignRelease) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -54,6 +85,15 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+
+    // AGP 8.7 + Kotlin 2.0 crash lintVital on this project (missing
+    // KaDefaultLifetimeTokenProvider / NullSafeMutableLiveData detector).
+    // Sideload releases must still assemble; lint stays available as
+    // `./gradlew lint`.
+    lint {
+        checkReleaseBuilds = false
+        disable += "NullSafeMutableLiveData"
     }
 }
 
@@ -88,6 +128,10 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.hilt.navigation.compose)
     kapt(libs.hilt.compiler)
+
+    // Lets a baseline profile compiled into the APK be applied on first run.
+    // The profile itself is produced later; without it this is a no-op.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     implementation("androidx.navigation:navigation-compose:2.8.4")
 

@@ -16,4 +16,5 @@ Bir konuda bilgi ararken önce buraya bak. Aradığın burada yoksa,
 | Otomatik güncelleme: imza zinciri, sürüm karşılaştırma, kurulum yolu | `docs/decisions/0003-otomatik-guncelleme-github-releases.md` |
 | TV akıcılığı: yapılan ayarlar, geri alınan tercihler, debug/release farkı | `docs/decisions/0004-tv-performans-ayarlari.md` |
 | Izgara sütun sayısı, profilin tek akış olması, avatar yedeği | `docs/decisions/0005-izgara-genisligi-profil-akisi-avatar-yedegi.md` |
+| İmzalı release: keystore, tag, GitHub Actions | `docs/decisions/0006-imzali-release-tagten-github.md` |
 | Proje özeti, build komutu, mimari kararlar | `CLAUDE.md` |

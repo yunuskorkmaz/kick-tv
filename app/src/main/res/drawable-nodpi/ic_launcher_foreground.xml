@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="192dp"
-    android:height="192dp"
-    android:viewportWidth="192"
-    android:viewportHeight="192">
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Wider badge than a single letter so KC stays inside the safe zone. -->
     <path
-        android:fillColor="#53FC18"
-        android:pathData="M96,0C43.04,0 0,43.04 0,96C0,148.96 43.04,192 96,192C148.96,192 192,148.96 192,96C192,43.04 148.96,0 96,0Z" />
+        android:fillColor="@color/kick_accent"
+        android:pathData="M36,22h36a14,14 0,0 1,14 14v36a14,14 0,0 1,-14 14h-36a14,14 0,0 1,-14 -14v-36a14,14 0,0 1,14 -14z" />
+    <!-- K -->
+    <path
+        android:fillColor="@color/kick_background"
+        android:pathData="M29,32h9v18L48,32h9L41,54l17,22h-9L38,58v18h-9z" />
+    <!-- C -->
+    <path
+        android:fillColor="@color/kick_background"
+        android:pathData="M61,32h22v11h-11v22h11v11H61z" />
 </vector>

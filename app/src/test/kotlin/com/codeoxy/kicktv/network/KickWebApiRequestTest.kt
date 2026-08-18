@@ -69,4 +69,48 @@ class KickWebApiRequestTest {
 
         assertEquals("/api/v1/subcategories?page=3", server.takeRequest().path)
     }
+
+    @Test
+    fun `featured feed avatar accepts camelCase profilePic`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setBody(
+                    """
+                    {"current_page":1,"data":[{
+                      "slug":"elraenn",
+                      "session_title":"live",
+                      "viewer_count":10,
+                      "channel":{"slug":"elraenn","user":{"username":"elraenn","profilePic":"https://img/a.jpg"}}
+                    }],"next_page_url":null}
+                    """.trimIndent(),
+                )
+                .setHeader("Content-Type", "application/json"),
+        )
+
+        val page = api.getFeaturedLivestreams()
+
+        assertEquals("https://img/a.jpg", page.data.first().channel?.user?.profile_pic)
+    }
+
+    @Test
+    fun `channel detail avatar still accepts snake_case profile_pic`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setBody(
+                    """
+                    {"current_page":1,"data":[{
+                      "slug":"elraenn",
+                      "session_title":"live",
+                      "viewer_count":10,
+                      "channel":{"slug":"elraenn","user":{"username":"elraenn","profile_pic":"https://img/b.jpg"}}
+                    }],"next_page_url":null}
+                    """.trimIndent(),
+                )
+                .setHeader("Content-Type", "application/json"),
+        )
+
+        val page = api.getFeaturedLivestreams()
+
+        assertEquals("https://img/b.jpg", page.data.first().channel?.user?.profile_pic)
+    }
 }

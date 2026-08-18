@@ -51,17 +51,6 @@ Coil, `model = null` için hiçbir şey çizmiyor; geriye `SurfaceElevated` reng
 bir daire kalıyor ve bu "bozuk görsel" gibi okunuyor. `BroadcasterAvatar`
 (`core/ui/`) baş harfi altta tutuyor, görsel gelirse üstünü örtüyor.
 
-## Doğrulanamayan nokta — avatarın kök nedeni
-
-`browserAvatarUrl`, `channel.user.profile_pic` alanından geliyor. Bu alanın
-`stream/featured-livestreams` yanıtında gerçekten bulunup bulunmadığı
-doğrulanamadı: endpoint bu makineden Cloudflare tarafından 403 ile
-engelleniyor (tarayıcı başlıklarıyla da), ve tasarım spec'i alan şemasını
-belgelemiyor.
-
-Yani iki ihtimal açık: (a) alan yanıtta hiç yok, (b) var ama başka bir adla.
-Baş harf yedeği her iki durumda da doğru davranıyor, ama (b) ise gerçek resim
-hâlâ gelmiyor demektir. Ayırt etmek için tek yol elde gerçek gövde: debug
-build'de `HttpLoggingInterceptor` seviyesini geçici olarak `BODY` yapıp
-`LivestreamDto`'nun bir örneğine bakmak. O yapılana kadar `ChannelSummaryDto`
-şemasına güvenilmemeli.
+Kök neden: kanal detayı `user.profile_pic` (snake_case) gönderiyor, featured
+feed ise aramadaki gibi `user.profilePic` (camelCase). `ChannelUserDto` ikisini
+de `@JsonNames` ile okuyor. Baş harf yalnızca gerçek URL yoksa görünür.

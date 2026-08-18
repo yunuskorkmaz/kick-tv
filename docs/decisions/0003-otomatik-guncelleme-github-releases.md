@@ -56,5 +56,6 @@ Elenen alternatifler:
   açılmazsa kullanıcıya yazıyla anlatılıyor. Gerçek cihazda doğrulanmadı.
 - Mevcut debug kurulumların üzerine bu zincir inemez; bir kereliğine elle
   kaldırma gerekiyor (favoriler/ayarlar da silinir).
-- İmzalı APK'yı Release'e basan CI hattı henüz yok — bu karar sadece istemci
-  tarafını kapsıyor.
+- İmzalı APK'yı Release'e basan hat: tag push'u GitHub Actions ile
+  `assembleRelease` çalıştırıp asset ekler (bkz. `0006`). Yerelde
+  `keystore.properties` + `assembleRelease` aynı işi görür.
