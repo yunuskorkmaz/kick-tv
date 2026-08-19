@@ -23,14 +23,17 @@ internal fun formatDuration(totalSeconds: Int): String {
 }
 
 /**
- * `hh:mm` for a past broadcast, both fields always padded.
+ * `hh:mm:ss` for a past broadcast, every field padded.
  *
- * A recording's length is read to decide whether there is time to watch it,
- * and for that the seconds are noise. Padding both fields is what makes the
- * unit unambiguous: "03:24" is three and a half hours and "00:45" is
- * three-quarters of one, where a bare "45:23" could be either.
+ * The padding is the point: an unpadded "45:23" on a list where entries run
+ * for hours could be minutes and seconds or hours and minutes, and the
+ * viewer has to guess which. Three fixed fields never ask.
  */
 internal fun formatRecordingDuration(totalSeconds: Int): String {
     val seconds = totalSeconds.coerceAtLeast(0)
-    return "%02d:%02d".format(seconds / SECONDS_PER_HOUR, (seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE)
+    return "%02d:%02d:%02d".format(
+        seconds / SECONDS_PER_HOUR,
+        (seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE,
+        seconds % SECONDS_PER_MINUTE,
+    )
 }

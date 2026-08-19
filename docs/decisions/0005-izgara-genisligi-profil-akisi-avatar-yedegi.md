@@ -30,8 +30,8 @@ payı zaten isteniyor, ve tersi (banner'ı taşırmak) için lazy grid'de temiz 
 yol yok.
 
 **Süre bir saati geçince `h:mm:ss`.** (Geçmiş yayınlar için bu biçim #60 ile
-`hh:mm`'e çevrildi: saniye, saatlerce süren bir kayıtta gürültü ve dolgusuz
-"45:23" dakika mı saat mi belli değil. Clip'ler `m:ss`'te kaldı.) `formatDuration` yalnızca `m:ss`
+`hh:mm:ss`'e çevrildi: dolgusuz "45:23" dakika mı saat mi belli değil, üç
+sabit alan bunu sormuyor. Clip'ler `m:ss`'te kaldı.) `formatDuration` yalnızca `m:ss`
 üretiyordu; üç saatlik bir yayın "185:23" olarak çıkıyordu. Clip'ler `m:ss`'te
 kaldı, orada saat alanı her zaman sıfır olurdu. Fonksiyon test edilebilsin
 diye `feature/profile/DurationFormat.kt`'ye taşındı.

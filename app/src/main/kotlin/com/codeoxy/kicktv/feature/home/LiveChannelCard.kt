@@ -135,7 +135,15 @@ fun LiveChannelCard(
                     if (isFavorite) {
                         Badge(text = "★", background = KickColors.Accent, textColor = KickColors.AccentText)
                     }
-                    Badge(text = "● ${channel.viewerCount}", background = Color.Black.copy(alpha = 0.65f), textColor = KickColors.TextPrimary)
+                    // A size up on the count alone: it is the number people
+                    // actually read off a wall of thumbnails, and at 9sp from
+                    // sofa distance it was the smallest thing on the card.
+                    Badge(
+                        text = "● ${channel.viewerCount}",
+                        background = Color.Black.copy(alpha = 0.65f),
+                        textColor = KickColors.TextPrimary,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
@@ -192,12 +200,17 @@ fun LiveChannelCard(
 }
 
 @Composable
-private fun Badge(text: String, background: Color, textColor: Color) {
+private fun Badge(
+    text: String,
+    background: Color,
+    textColor: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit = 9.sp,
+) {
     Box(
         Modifier
             .background(background, RoundedCornerShape(3.dp))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
-        Text(text, color = textColor, fontSize = 9.sp)
+        Text(text, color = textColor, fontSize = fontSize)
     }
 }
