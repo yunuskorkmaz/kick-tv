@@ -179,4 +179,35 @@ class ProfileViewModelTest {
 
         assertEquals(false, viewModel.isFavorite.value)
     }
+
+    @Test
+    fun `a part-watched recording reports how far through it the viewer got`() = runTest {
+        val halfWatched = Video(uuid = "v1", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600, views = 0)
+        val untouched = Video(uuid = "v2", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600, views = 0)
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns
+            ChannelPage(detail = detail, videos = listOf(halfWatched, untouched))
+        coEvery { positions.positionsFor(listOf("v1", "v2")) } returns mapOf("v1" to 1_800_000L)
+
+        val viewModel = viewModel()
+        viewModel.load("elraenn")
+
+        // Half an hour into an hour: the line under the thumbnail is drawn
+        // from this. A recording never started reports nothing at all, so no
+        // line is drawn on it.
+        assertEquals(0.5f, viewModel.watchedFractions.value["v1"])
+        assertNull(viewModel.watchedFractions.value["v2"])
+    }
+
+    @Test
+    fun `a recording with no duration reports nothing rather than dividing by zero`() = runTest {
+        val live = Video(uuid = "v1", title = "Şu an yayında", thumbnailUrl = null, durationSeconds = 0, views = 0)
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns
+            ChannelPage(detail = detail, videos = listOf(live))
+        coEvery { positions.positionsFor(listOf("v1")) } returns mapOf("v1" to 60_000L)
+
+        val viewModel = viewModel()
+        viewModel.load("elraenn")
+
+        assertNull(viewModel.watchedFractions.value["v1"])
+    }
 }
