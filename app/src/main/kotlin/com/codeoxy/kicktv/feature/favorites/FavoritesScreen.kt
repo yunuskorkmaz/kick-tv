@@ -27,8 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
@@ -123,16 +127,33 @@ private fun RemoveFavoriteDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val confirmFocusRequester = remember { FocusRequester() }
+    val cancelFocusRequester = remember { FocusRequester() }
     LaunchedEffect(status.slug) {
-        runCatching { confirmFocusRequester.requestFocus() }
+        runCatching { cancelFocusRequester.requestFocus() }
     }
     BackHandler { onDismiss() }
+
+    // Two things keep the press that opened this dialog from answering it.
+    //
+    // The button that takes focus is Vazgeç, not the one that deletes: the
+    // release of a long press lands on whatever is focused, and landing on
+    // "cancel" costs a second attempt while landing on "remove" costs the
+    // favourite. And for a moment after the dialog appears, select presses
+    // are ignored outright, so the usual case is not even a flicker.
+    var acceptsSelect by remember(status.slug) { mutableStateOf(false) }
+    LaunchedEffect(status.slug) {
+        delay(SELECT_GRACE_MS)
+        acceptsSelect = true
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.8f)),
+            .background(Color.Black.copy(alpha = 0.8f))
+            .onPreviewKeyEvent { event ->
+                // Arrows keep working throughout; only select is held back.
+                !acceptsSelect && event.key in SELECT_KEYS
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -158,11 +179,11 @@ private fun RemoveFavoriteDialog(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvTextButton(
-                    text = "Favorilerden Çıkar",
-                    onClick = onConfirm,
-                    modifier = Modifier.focusRequester(confirmFocusRequester),
+                    text = "Vazgeç",
+                    onClick = onDismiss,
+                    modifier = Modifier.focusRequester(cancelFocusRequester),
                 )
-                TvTextButton(text = "Vazgeç", onClick = onDismiss)
+                TvTextButton(text = "Favorilerden Çıkar", onClick = onConfirm)
             }
         }
     }
@@ -236,3 +257,9 @@ private fun SectionHeader(text: String) {
         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
     )
 }
+
+private val SELECT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)
+
+// Long enough to outlast the release of the press that opened the dialog,
+// short enough that a deliberate answer never waits on it.
+private const val SELECT_GRACE_MS = 600L
