@@ -51,6 +51,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.BufferingIndicator
 import com.codeoxy.kicktv.core.ui.KeepScreenOn
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.videos.VideoSource
@@ -91,6 +92,7 @@ private fun VodPlayback(source: VideoSource) {
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     // Shown briefly next to the scrubber so the accelerating step is
@@ -117,6 +119,12 @@ private fun VodPlayback(source: VideoSource) {
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            // A stalled stream is otherwise indistinguishable from a frozen
+            // app: the picture stops and nothing on screen says why.
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
             }
         }
         player.addListener(listener)
@@ -240,6 +248,9 @@ private fun VodPlayback(source: VideoSource) {
                     }
                 },
             )
+            if (isBuffering) {
+                BufferingIndicator(Modifier.align(Alignment.Center))
+            }
             if (overlayVisible) {
                 VodControlsOverlay(
                     title = source.title,

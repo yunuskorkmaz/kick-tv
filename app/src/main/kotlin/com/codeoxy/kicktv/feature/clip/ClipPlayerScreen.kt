@@ -46,6 +46,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.BufferingIndicator
 import com.codeoxy.kicktv.core.ui.KeepScreenOn
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.clips.Clip
@@ -98,6 +99,7 @@ private fun ClipPlayback(clip: Clip, videoUrl: String) {
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(false) }
 
     val player = remember(videoUrl) {
         ExoPlayer.Builder(context).build().apply {
@@ -118,6 +120,12 @@ private fun ClipPlayback(clip: Clip, videoUrl: String) {
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            // A stalled stream is otherwise indistinguishable from a frozen
+            // app: the picture stops and nothing on screen says why.
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
             }
         }
         player.addListener(listener)
@@ -205,6 +213,9 @@ private fun ClipPlayback(clip: Clip, videoUrl: String) {
                     }
                 },
             )
+            if (isBuffering) {
+                BufferingIndicator(Modifier.align(Alignment.Center))
+            }
             if (overlayVisible) {
                 Column(
                     modifier = Modifier

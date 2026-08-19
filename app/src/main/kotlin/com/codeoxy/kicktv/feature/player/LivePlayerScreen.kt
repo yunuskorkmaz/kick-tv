@@ -63,6 +63,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.BufferingIndicator
 import com.codeoxy.kicktv.core.ui.KeepScreenOn
 import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.core.ui.UiState
@@ -158,6 +159,7 @@ private fun LivePlayback(
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(false) }
     // Integration point for the chat overlay task: state + a place on
     // screen. No Pusher connection or message list yet — this is UI
     // scaffolding only, filled in when chat lands.
@@ -188,6 +190,12 @@ private fun LivePlayback(
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            // A stalled stream is otherwise indistinguishable from a frozen
+            // app: the picture stops and nothing on screen says why.
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
             }
         }
         player.addListener(listener)
@@ -312,6 +320,9 @@ private fun LivePlayback(
                     }
                 },
             )
+            if (isBuffering) {
+                BufferingIndicator(Modifier.align(Alignment.Center))
+            }
             // Composed before the overlay Row so the chat panel's own
             // Surface sits behind it in z-order — the overlay (and its chat
             // toggle button) must stay on top and reachable, not hidden
