@@ -97,17 +97,16 @@ private val RAIL_WIDTH_EXPANDED = 220.dp
 // rail items, short enough that leaving the rail still feels immediate.
 private const val FOCUS_HANDOVER_GRACE_MS = 120L
 
-// Focus lands here for a moment whenever a screen is torn down and its
-// replacement has nothing focusable yet — coming back from a player, most
-// visibly. Expanding on that made the rail open and shut on its own while
-// the user was looking somewhere else.
-//
-// The window has to outlast the slowest such handover, and that is decided
-// by the box: a TV stick takes longer to compose a grid than a development
-// emulator does, and 180ms was enough for the emulator but not for the
-// living room. Deliberate travel into the rail outlasts any of it — the
-// item highlights immediately either way, only the labels wait.
-private const val FOCUS_ARRIVAL_GRACE_MS = 500L
+// Covers the frame or two where focus is in flight between two rail items.
+private const val FOCUS_ARRIVAL_GRACE_MS = 180L
+
+// A screen change is the one moment focus arrives here without anyone asking
+// for it: the outgoing screen is gone and the incoming one has nothing
+// focusable yet. Waiting it out with a longer arrival grace was a race
+// against how fast the box composes a grid — it held on an emulator and lost
+// on a television. The route change itself is the signal, so it is used
+// directly. Long enough for the slowest screen to claim its focus back.
+private const val ROUTE_SETTLE_MS = 1_200L
 
 /**
  * Android TV Home-style rail: collapsed to icons-only, expands to show
@@ -131,11 +130,23 @@ fun NavRail(currentRoute: String?, onNavigate: (Destination) -> Unit) {
     var railHasFocus by remember { mutableStateOf(false) }
     var isRailExpanded by remember { mutableStateOf(false) }
 
+    // True while a screen change is settling. Note this only *withholds*
+    // expansion — it never collapses a rail that is already open, so pressing
+    // a rail item (which changes the route while focus stays here) does not
+    // make it shut and reopen.
+    var routeSettling by remember { mutableStateOf(true) }
+    LaunchedEffect(currentRoute) {
+        routeSettling = true
+        delay(ROUTE_SETTLE_MS)
+        routeSettling = false
+    }
+
     // A frame either way is a handover, not a decision: only focus that
     // arrives and stays means the user came here, and only a gap that
     // outlasts the grace means they left.
-    LaunchedEffect(railHasFocus) {
+    LaunchedEffect(railHasFocus, routeSettling) {
         if (railHasFocus) {
+            if (routeSettling) return@LaunchedEffect
             delay(FOCUS_ARRIVAL_GRACE_MS)
             isRailExpanded = true
         } else {
