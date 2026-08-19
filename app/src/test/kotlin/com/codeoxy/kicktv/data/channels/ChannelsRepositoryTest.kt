@@ -77,7 +77,7 @@ class ChannelsRepositoryTest {
                     viewer_count = 1800,
                     thumbnail = ThumbnailDto(src = "https://img/thumb.jpg"),
                     categories = listOf(CategoryDto(name = "Valorant")),
-                    channel = ChannelSummaryDto(slug = "elraenn", user = ChannelUserDto(username = "elraenn", profile_pic = "https://img/avatar.jpg")),
+                    channel = ChannelSummaryDto(slug = "elraenn", user = ChannelUserDto(username = "elraenn", profilepic = "https://img/avatar.jpg")),
                 )
             ),
             next_page_url = "https://kick.com/stream/featured-livestreams/tr?page=2",
@@ -93,6 +93,7 @@ class ChannelsRepositoryTest {
         assertEquals(1800, channel.viewerCount)
         assertEquals("Valorant", channel.categoryName)
         assertEquals("elraenn", channel.broadcasterName)
+        assertEquals("https://img/avatar.jpg", channel.broadcasterAvatarUrl)
         assertTrue(page.hasNextPage)
     }
 
@@ -141,6 +142,7 @@ class ChannelsRepositoryTest {
 
         assertEquals("elraenn", result?.username)
         assertEquals(412000, result?.followersCount)
+        assertEquals("https://img/avatar.jpg", result?.avatarUrl)
         assertEquals("https://stream/playlist.m3u8", result?.playbackUrl)
     }
 }

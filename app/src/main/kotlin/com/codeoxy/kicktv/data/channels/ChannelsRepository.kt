@@ -40,13 +40,13 @@ internal fun LivestreamDto.toDomain() = LiveChannel(
     thumbnailUrl = thumbnail?.src,
     categoryName = categories.firstOrNull()?.name,
     broadcasterName = channel?.user?.username ?: slug,
-    broadcasterAvatarUrl = channel?.user?.profile_pic,
+    broadcasterAvatarUrl = channel?.user?.avatarUrl,
 )
 
 private fun ChannelDto.toDomain() = ChannelDetail(
     slug = slug,
     username = user?.username ?: slug,
-    avatarUrl = user?.profile_pic,
+    avatarUrl = user?.avatarUrl,
     bannerUrl = banner_image?.url,
     followersCount = followers_count,
     isLive = livestream?.is_live ?: false,

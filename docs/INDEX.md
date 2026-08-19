@@ -18,3 +18,5 @@ Bir konuda bilgi ararken önce buraya bak. Aradığın burada yoksa,
 | Izgara sütun sayısı, profilin tek akış olması, avatar yedeği | `docs/decisions/0005-izgara-genisligi-profil-akisi-avatar-yedegi.md` |
 | İmzalı release: keystore, tag, GitHub Actions | `docs/decisions/0006-imzali-release-tagten-github.md` |
 | Proje özeti, build komutu, mimari kararlar | `CLAUDE.md` |
+| Uygulama ikonu, adaptive icon katmanları, Leanback banner | `docs/decisions/0007-uygulama-ikonu-ve-banner.md` |
+| İkon/banner kaynak dosyaları ve kurulum adımları | `docs/brand/README.md` |

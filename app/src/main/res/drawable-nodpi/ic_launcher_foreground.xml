@@ -1,19 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Kick Codeoxy işareti — iki tonlu K.
+  Gövde açık ton (bu uygulama), kol Kick yeşili (platform), sağ alttaki
+  ayrık kare imza pikseli. Gövdenin sol köşelerindeki 6x6 ısırıklar Kick'in
+  blok/piksel harf estetiğine selam; harfin kendisi özgün.
+
+  Tüm boyalı alanların merkeze (54,54) uzaklığı <= 36. Dairesel ve squircle
+  maskede hiçbir şey kırpılmıyor — geometriyi değiştirirsen bunu koru.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Wider badge than a single letter so KC stays inside the safe zone. -->
+
+    <!-- Gövde: K'nın dikey ayağı, sol üst ve sol alt köşe piksel ısırıklı -->
+    <path
+        android:fillColor="@color/kick_text_primary"
+        android:pathData="M35,29h7v50h-7v-6h-6v-38h6z" />
+
+    <!-- Kol: chevron — aynı anda play / ileri sar okunuyor -->
     <path
         android:fillColor="@color/kick_accent"
-        android:pathData="M36,22h36a14,14 0,0 1,14 14v36a14,14 0,0 1,-14 14h-36a14,14 0,0 1,-14 -14v-36a14,14 0,0 1,14 -14z" />
-    <!-- K -->
+        android:pathData="M54.14,28.66L80.69,54L54.14,79.34L45.86,70.66L63.31,54L45.86,37.34z" />
+
+    <!-- İmza pikseli -->
     <path
-        android:fillColor="@color/kick_background"
-        android:pathData="M29,32h9v18L48,32h9L41,54l17,22h-9L38,58v18h-9z" />
-    <!-- C -->
-    <path
-        android:fillColor="@color/kick_background"
-        android:pathData="M61,32h22v11h-11v22h11v11H61z" />
+        android:fillColor="@color/kick_accent"
+        android:pathData="M70,70h9v9h-9z" />
 </vector>

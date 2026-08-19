@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <!-- Tek renk varyant. currentColor ile istediğin renge boyanır. -->
+  <g fill="currentColor">
+    <path d="M35 29h7v50h-7v-6h-6v-38h6z"/>
+    <path d="M54.14 28.66L80.69 54L54.14 79.34L45.86 70.66L63.31 54L45.86 37.34z"/>
+    <path d="M70 70h9v9h-9z"/>
+  </g>
+</svg>
