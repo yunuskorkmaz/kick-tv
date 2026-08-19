@@ -39,12 +39,17 @@ import com.codeoxy.kicktv.core.theme.KickColors
 fun FavoriteChannelRow(
     status: FavoriteChannelStatus,
     onClick: () -> Unit,
+    // Held down on the remote: the way to drop a favourite without going
+    // into its profile — and the only way for a channel whose profile no
+    // longer opens.
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused = interactionSource.collectIsFocusedAsState().value
     Surface(
         onClick = onClick,
+        onLongClick = onLongClick,
         interactionSource = interactionSource,
         colors = ClickableSurfaceDefaults.colors(
             containerColor = KickColors.Surface,
@@ -81,7 +86,12 @@ fun FavoriteChannelRow(
                 // tv-material swallows touch, so the tap handler sits on the
                 // content, which sees the pointer first — keeps mouse clicks
                 // working on emulator.
-                .pointerInput(Unit) { detectTapGestures { onClick() } }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { onClick() },
+                        onLongPress = { onLongClick() },
+                    )
+                }
                 .fillMaxWidth()
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -111,14 +121,18 @@ fun FavoriteChannelRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = if (status.isLive) {
-                    status.liveTitle?.takeIf { it.isNotBlank() } ?: "Canlı"
-                } else {
-                    "Çevrimdışı"
+                val subtitle = when {
+                    status.isMissing -> "Kanal bulunamadı"
+                    status.isLive -> status.liveTitle?.takeIf { it.isNotBlank() } ?: "Canlı"
+                    else -> "Çevrimdışı"
                 }
                 Text(
                     subtitle,
-                    color = if (status.isLive) KickColors.Accent else KickColors.TextSecondary,
+                    color = when {
+                        status.isMissing -> KickColors.Live
+                        status.isLive -> KickColors.Accent
+                        else -> KickColors.TextSecondary
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

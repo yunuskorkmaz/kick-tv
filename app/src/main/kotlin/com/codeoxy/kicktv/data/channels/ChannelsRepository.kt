@@ -5,12 +5,15 @@ import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.LivestreamDto
 import com.codeoxy.kicktv.data.videos.toVideo
+import retrofit2.HttpException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 // Long enough that opening a category right after browsing home is served
 // from memory, short enough that a live feed is never stale on screen.
+private const val HTTP_NOT_FOUND = 404
+
 private const val FEATURED_CACHE_TTL_MS = 60_000L
 
 // Roughly the depth a user scrolls before losing interest; the cap is what
@@ -73,11 +76,28 @@ class ChannelsRepository @Inject constructor(
         }
     }
 
-    suspend fun getChannelDetail(slug: String): ChannelDetail? = try {
-        webApi.getChannel(slug).toDomain()
+    suspend fun getChannelDetail(slug: String): ChannelDetail? =
+        (lookupChannel(slug) as? ChannelLookup.Found)?.detail
+
+    /**
+     * The same request as [getChannelDetail], but it says *why* there is no
+     * channel. Favourites need that: a 404 means the slug is gone for good
+     * and the row has to offer a way out, while anything else is worth
+     * showing from the cached snapshot and trying again later.
+     */
+    suspend fun lookupChannel(slug: String): ChannelLookup = try {
+        ChannelLookup.Found(webApi.getChannel(slug).toDomain())
+    } catch (e: HttpException) {
+        if (e.code() == HTTP_NOT_FOUND) {
+            Log.w("ChannelsRepository", "Channel $slug no longer exists", e)
+            ChannelLookup.NotFound
+        } else {
+            Log.w("ChannelsRepository", "Failed to load channel detail for $slug", e)
+            ChannelLookup.Unavailable
+        }
     } catch (e: Exception) {
         Log.w("ChannelsRepository", "Failed to load channel detail for $slug", e)
-        null
+        ChannelLookup.Unavailable
     }
 
     /**

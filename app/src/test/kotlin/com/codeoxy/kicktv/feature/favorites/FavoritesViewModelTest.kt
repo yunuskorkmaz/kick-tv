@@ -3,6 +3,7 @@ package com.codeoxy.kicktv.feature.favorites
 import app.cash.turbine.test
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.channels.ChannelDetail
+import com.codeoxy.kicktv.data.channels.ChannelLookup
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
@@ -44,6 +45,9 @@ class FavoritesViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private fun found(slug: String, username: String, isLive: Boolean, viewerCount: Int = 0) =
+        ChannelLookup.Found(detail(slug, username, isLive, viewerCount))
+
     private fun detail(slug: String, username: String, isLive: Boolean, viewerCount: Int = 0) = ChannelDetail(
         slug = slug, username = username, avatarUrl = null, bannerUrl = null,
         followersCount = 0, isLive = isLive, liveViewerCount = viewerCount,
@@ -74,9 +78,9 @@ class FavoritesViewModelTest {
             ),
         )
         every { settingsRepository.settings } returns flowOf(Settings(favoritesSortOrder = FavoritesSortOrder.LIVE_FIRST))
-        coEvery { channelsRepository.getChannelDetail("zeta") } returns detail("zeta", "zeta", isLive = false)
-        coEvery { channelsRepository.getChannelDetail("alraenn") } returns detail("alraenn", "alraenn", isLive = true, viewerCount = 500)
-        coEvery { channelsRepository.getChannelDetail("beta") } returns detail("beta", "beta", isLive = true, viewerCount = 200)
+        coEvery { channelsRepository.lookupChannel("zeta") } returns found("zeta", "zeta", isLive = false)
+        coEvery { channelsRepository.lookupChannel("alraenn") } returns found("alraenn", "alraenn", isLive = true, viewerCount = 500)
+        coEvery { channelsRepository.lookupChannel("beta") } returns found("beta", "beta", isLive = true, viewerCount = 200)
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -96,8 +100,8 @@ class FavoritesViewModelTest {
             ),
         )
         every { settingsRepository.settings } returns flowOf(Settings(favoritesSortOrder = FavoritesSortOrder.ALPHABETICAL))
-        coEvery { channelsRepository.getChannelDetail("zeta") } returns detail("zeta", "zeta", isLive = true)
-        coEvery { channelsRepository.getChannelDetail("alraenn") } returns detail("alraenn", "alraenn", isLive = false)
+        coEvery { channelsRepository.lookupChannel("zeta") } returns found("zeta", "zeta", isLive = true)
+        coEvery { channelsRepository.lookupChannel("alraenn") } returns found("alraenn", "alraenn", isLive = false)
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -116,8 +120,8 @@ class FavoritesViewModelTest {
             ),
         )
         every { settingsRepository.settings } returns flowOf(Settings())
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns null
-        coEvery { channelsRepository.getChannelDetail("sofia") } returns detail("sofia", "sofia", isLive = false)
+        coEvery { channelsRepository.lookupChannel("elraenn") } returns ChannelLookup.Unavailable
+        coEvery { channelsRepository.lookupChannel("sofia") } returns found("sofia", "sofia", isLive = false)
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -136,7 +140,7 @@ class FavoritesViewModelTest {
             listOf(FavoriteChannel(slug = "elraenn", username = "elraenn")),
         )
         every { settingsRepository.settings } returns flowOf(Settings())
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns null
+        coEvery { channelsRepository.lookupChannel("elraenn") } returns ChannelLookup.Unavailable
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -153,9 +157,9 @@ class FavoritesViewModelTest {
         every { settingsRepository.settings } returns flowOf(Settings())
         // Viewer count differs between calls so the re-fetch produces a
         // genuinely new Success value instead of an equal (deduped) one.
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returnsMany listOf(
-            detail("elraenn", "elraenn", isLive = true, viewerCount = 100),
-            detail("elraenn", "elraenn", isLive = true, viewerCount = 200),
+        coEvery { channelsRepository.lookupChannel("elraenn") } returnsMany listOf(
+            found("elraenn", "elraenn", isLive = true, viewerCount = 100),
+            found("elraenn", "elraenn", isLive = true, viewerCount = 200),
         )
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
@@ -181,8 +185,8 @@ class FavoritesViewModelTest {
         )
         val settings = MutableStateFlow(Settings(favoritesSortOrder = FavoritesSortOrder.LIVE_FIRST))
         every { settingsRepository.settings } returns settings
-        coEvery { channelsRepository.getChannelDetail("zeta") } returns detail("zeta", "zeta", isLive = true)
-        coEvery { channelsRepository.getChannelDetail("alraenn") } returns detail("alraenn", "alraenn", isLive = false)
+        coEvery { channelsRepository.lookupChannel("zeta") } returns found("zeta", "zeta", isLive = true)
+        coEvery { channelsRepository.lookupChannel("alraenn") } returns found("alraenn", "alraenn", isLive = false)
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -194,7 +198,52 @@ class FavoritesViewModelTest {
             assertEquals(listOf("alraenn", "zeta"), (awaitItem() as UiState.Success).data.map { it.slug })
         }
         // One fetch per channel for the initial list; the sort change added none.
-        coVerify(exactly = 1) { channelsRepository.getChannelDetail("zeta") }
-        coVerify(exactly = 1) { channelsRepository.getChannelDetail("alraenn") }
+        coVerify(exactly = 1) { channelsRepository.lookupChannel("zeta") }
+        coVerify(exactly = 1) { channelsRepository.lookupChannel("alraenn") }
+    }
+
+    @Test
+    fun `a channel that no longer exists is marked missing, not merely offline`() = runTest {
+        every { favoritesRepository.favorites } returns flowOf(
+            listOf(FavoriteChannel(slug = "gone", username = "Eski Ad")),
+        )
+        every { settingsRepository.settings } returns flowOf(Settings())
+        coEvery { channelsRepository.lookupChannel("gone") } returns ChannelLookup.NotFound
+
+        val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
+
+        viewModel.state.test {
+            val status = (awaitItem() as UiState.Success).data.single()
+            // A 404 is an answer, so the list shows rather than erroring.
+            assertEquals(true, status.isMissing)
+            assertEquals("Eski Ad", status.username)
+        }
+    }
+
+    @Test
+    fun `only unreachable channels count towards the error state`() = runTest {
+        every { favoritesRepository.favorites } returns flowOf(
+            listOf(FavoriteChannel(slug = "gone", username = "Eski Ad")),
+        )
+        every { settingsRepository.settings } returns flowOf(Settings())
+        coEvery { channelsRepository.lookupChannel("gone") } returns ChannelLookup.NotFound
+
+        val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
+
+        viewModel.state.test {
+            assertTrue(awaitItem() is UiState.Success)
+        }
+    }
+
+    @Test
+    fun `removeFavorite drops the entry through the repository`() = runTest {
+        every { favoritesRepository.favorites } returns flowOf(emptyList())
+        every { settingsRepository.settings } returns flowOf(Settings())
+        coEvery { favoritesRepository.remove(any()) } returns Unit
+
+        FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
+            .removeFavorite("gone")
+
+        coVerify { favoritesRepository.remove("gone") }
     }
 }

@@ -43,3 +43,23 @@ data class ChannelPage(
     val detail: ChannelDetail,
     val videos: List<Video>,
 )
+
+/**
+ * What asking Kick about a channel came back with.
+ *
+ * [NotFound] and [Unavailable] are different answers and the difference is
+ * the whole point: a channel that was renamed or closed its account answers
+ * 404 forever, while a channel we simply could not reach right now is fine
+ * and will answer next time. Treating the first as the second leaves a
+ * favourite that can never be opened and never be removed.
+ */
+sealed interface ChannelLookup {
+    data class Found(val detail: ChannelDetail) : ChannelLookup
+
+    /** The slug does not resolve — renamed, or the account is gone. */
+    data object NotFound : ChannelLookup
+
+    /** Network, server, or anything else that may pass. */
+    data object Unavailable : ChannelLookup
+}
+
