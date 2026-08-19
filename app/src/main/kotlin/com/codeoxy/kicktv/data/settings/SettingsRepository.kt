@@ -23,10 +23,26 @@ enum class ChatDisplayMode {
     THEATRE,
 }
 
+/**
+ * Ceiling for the video track the player is allowed to pick.
+ *
+ * A ceiling, never a floor: 0004 removed a minimum video size because it
+ * took away ABR's only way to cope with a slow network. This does the
+ * opposite — it keeps a weak box from being handed 1080p it cannot decode,
+ * while everything below the cap stays available.
+ */
+enum class MaxVideoQuality(val maxHeight: Int?) {
+    AUTO(null),
+    P1080(1080),
+    P720(720),
+    P480(480),
+}
+
 data class Settings(
     val chatEnabledByDefault: Boolean = true,
     val favoritesSortOrder: FavoritesSortOrder = FavoritesSortOrder.LIVE_FIRST,
     val chatDisplayMode: ChatDisplayMode = ChatDisplayMode.OVERLAY,
+    val maxVideoQuality: MaxVideoQuality = MaxVideoQuality.AUTO,
 )
 
 class SettingsRepository @Inject constructor(
@@ -41,6 +57,9 @@ class SettingsRepository @Inject constructor(
             chatDisplayMode = prefs[CHAT_DISPLAY_MODE]
                 ?.let { runCatching { ChatDisplayMode.valueOf(it) }.getOrNull() }
                 ?: ChatDisplayMode.OVERLAY,
+            maxVideoQuality = prefs[MAX_VIDEO_QUALITY]
+                ?.let { runCatching { MaxVideoQuality.valueOf(it) }.getOrNull() }
+                ?: MaxVideoQuality.AUTO,
         )
     }
 
@@ -67,9 +86,14 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[CHAT_DISPLAY_MODE] = mode.name }
     }
 
+    suspend fun setMaxVideoQuality(quality: MaxVideoQuality) {
+        dataStore.edit { it[MAX_VIDEO_QUALITY] = quality.name }
+    }
+
     private companion object {
         val CHAT_ENABLED_BY_DEFAULT = booleanPreferencesKey("chat_enabled_by_default")
         val FAVORITES_SORT_ORDER = stringPreferencesKey("favorites_sort_order")
         val CHAT_DISPLAY_MODE = stringPreferencesKey("chat_display_mode")
+        val MAX_VIDEO_QUALITY = stringPreferencesKey("max_video_quality")
     }
 }

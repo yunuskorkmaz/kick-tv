@@ -38,6 +38,7 @@ import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.data.settings.ChatDisplayMode
 import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
+import com.codeoxy.kicktv.data.settings.MaxVideoQuality
 import com.codeoxy.kicktv.feature.update.UpdateUiState
 import com.codeoxy.kicktv.feature.update.UpdateViewModel
 import com.codeoxy.kicktv.feature.update.activityUpdateViewModel
@@ -91,6 +92,18 @@ fun SettingsScreen(
             }
         }
 
+        SettingSection(title = "Görüntü") {
+            MaxVideoQuality.entries.forEach { quality ->
+                val isSelected = settings.maxVideoQuality == quality
+                SettingRow(
+                    label = quality.label(),
+                    value = if (isSelected) "● Seçili" else "○",
+                    isSelected = isSelected,
+                    onClick = { viewModel.setMaxVideoQuality(quality) },
+                )
+            }
+        }
+
         SettingSection(title = "Favoriler") {
             FavoritesSortOrder.entries.forEach { order ->
                 val isSelected = settings.favoritesSortOrder == order
@@ -125,6 +138,13 @@ private fun UpdateUiState.checkLabel(): String = when (this) {
     UpdateUiState.CheckFailed -> "Denetlenemedi"
     is UpdateUiState.Available -> "Sürüm ${update.versionName} hazır"
     else -> "Güncellemeleri kontrol et"
+}
+
+private fun MaxVideoQuality.label(): String = when (this) {
+    MaxVideoQuality.AUTO -> "Kaliteyi otomatik seç"
+    MaxVideoQuality.P1080 -> "En fazla 1080p"
+    MaxVideoQuality.P720 -> "En fazla 720p"
+    MaxVideoQuality.P480 -> "En fazla 480p"
 }
 
 private fun ChatDisplayMode.label(): String = when (this) {

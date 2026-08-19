@@ -50,6 +50,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import com.codeoxy.kicktv.core.player.applyMaxVideoHeight
 import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
@@ -70,6 +71,7 @@ fun VodPlayerScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val resumePositionMs by viewModel.resumePositionMs.collectAsState()
+    val maxVideoHeight by viewModel.maxVideoHeight.collectAsState()
 
     LaunchedEffect(uuid) { viewModel.load(uuid) }
 
@@ -89,6 +91,7 @@ fun VodPlayerScreen(
                 source = current.data,
                 uuid = uuid,
                 httpDataSourceFactory = viewModel.httpDataSourceFactory,
+                maxVideoHeight = maxVideoHeight,
                 resumePositionMs = resumePositionMs,
                 onProgress = { positionMs, durationMs ->
                     viewModel.rememberPosition(uuid, positionMs, durationMs)
@@ -104,6 +107,7 @@ private fun VodPlayback(
     source: VideoSource,
     uuid: String,
     httpDataSourceFactory: HttpDataSource.Factory,
+    maxVideoHeight: Int?,
     resumePositionMs: Long,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onFinished: () -> Unit,
@@ -164,6 +168,10 @@ private fun VodPlayback(
             player.removeListener(listener)
             player.release()
         }
+    }
+
+    LaunchedEffect(player, maxVideoHeight) {
+        player.applyMaxVideoHeight(maxVideoHeight)
     }
 
     // A TV screensaver would otherwise cut in mid-playback: video isn't

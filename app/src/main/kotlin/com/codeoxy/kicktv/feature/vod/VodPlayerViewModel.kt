@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.media3.datasource.HttpDataSource
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.core.ui.UiState
+import com.codeoxy.kicktv.data.settings.SettingsRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.videos.VideoSource
 import com.codeoxy.kicktv.data.videos.VideosRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -18,7 +22,14 @@ class VodPlayerViewModel @Inject constructor(
     private val repository: VideosRepository,
     private val positions: PlaybackPositionsRepository,
     val httpDataSourceFactory: HttpDataSource.Factory,
+    settingsRepository: SettingsRepository,
 ) : ViewModel() {
+
+    /** Resolution ceiling from Ayarlar; null means "let the player choose". */
+    val maxVideoHeight: StateFlow<Int?> = settingsRepository.settings
+        .map { it.maxVideoQuality.maxHeight }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
 
     private val _state = MutableStateFlow<UiState<VideoSource>>(UiState.Loading)
     val state: StateFlow<UiState<VideoSource>> = _state

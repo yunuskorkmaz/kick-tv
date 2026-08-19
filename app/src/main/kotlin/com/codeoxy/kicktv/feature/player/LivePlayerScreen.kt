@@ -63,6 +63,7 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.codeoxy.kicktv.core.player.applyMaxVideoHeight
 import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.BufferingIndicator
@@ -99,6 +100,7 @@ fun LivePlayerScreen(
     val chatMessages by playerViewModel.messages.collectAsState()
     val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
     val chatAvailable by playerViewModel.chatAvailable.collectAsState()
+    val maxVideoHeight by playerViewModel.maxVideoHeight.collectAsState()
 
     LaunchedEffect(slug) { viewModel.loadForPlayback(slug) }
     // Keep the overlay's viewer count current while the stream plays.
@@ -141,6 +143,7 @@ fun LivePlayerScreen(
                         chatMessages = chatMessages,
                         emoteUrlsByName = emoteUrlsByName,
                         chatAvailable = chatAvailable,
+                        maxVideoHeight = maxVideoHeight,
                         onOpenProfile = onOpenProfile,
                     )
                 } else {
@@ -165,6 +168,7 @@ private fun LivePlayback(
     chatMessages: List<ChatMessage>,
     emoteUrlsByName: Map<String, String>,
     chatAvailable: Boolean?,
+    maxVideoHeight: Int?,
     onOpenProfile: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -220,6 +224,12 @@ private fun LivePlayback(
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+
+    // Re-applied rather than set once: changing the ceiling in Ayarlar takes
+    // effect on the stream already playing.
+    LaunchedEffect(player, maxVideoHeight) {
+        player.applyMaxVideoHeight(maxVideoHeight)
     }
 
     // Quiet reconnect. Chat already does this; the video had nothing but a

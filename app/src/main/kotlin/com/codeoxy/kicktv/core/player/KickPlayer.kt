@@ -20,7 +20,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
  * pictures loaded and video never started.
  *
  * No minimum video size is set: flooring ABR takes away the player's only
- * way to cope with a slow network or a struggling decoder (see 0004).
+ * way to cope with a slow network or a struggling decoder (see 0004). A
+ * *maximum* is a different matter — see [applyMaxVideoHeight].
  */
 fun buildKickPlayer(
     context: Context,
@@ -44,3 +45,20 @@ fun buildKickPlayer(
         // Losing the audio route pauses rather than carrying on out loud.
         setHandleAudioBecomingNoisy(true)
     }
+
+/**
+ * Caps the resolution the player may choose. Null lets it choose freely.
+ *
+ * Applied as a ceiling rather than a fixed track: everything below the cap
+ * stays available, so a box told "no more than 720p" can still drop to 480p
+ * when the network asks it to.
+ */
+fun ExoPlayer.applyMaxVideoHeight(maxHeight: Int?) {
+    trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
+        if (maxHeight == null) {
+            clearVideoSizeConstraints()
+        } else {
+            setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+        }
+    }.build()
+}
