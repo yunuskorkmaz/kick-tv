@@ -63,6 +63,24 @@ Elenen alternatifler:
   hatasının hangi çözünürlükte başladığı bilinmiyor, tahmine dayalı bir eşik
   her iki tarafı da çözmez.
 
+## Ek ölçüm (2026-08-19): kalite değiştirme decoder'ı yeniden kuruyor
+
+#62 ile oynatıcıya kalite seçimi geldiğinde ortaya çıktı: oynatma sürerken
+tavanı düşürüp küçük bir rendition'a geçmek, görüntüyü **iki kez ve kaydırmalı**
+çizdiriyor. Ayrım şöyle ölçüldü:
+
+- Aynı yayını 480p tavanıyla **sıfırdan** açmak: kusursuz.
+- Oynarken 480p/360p/160p'ye geçmek: bozuk.
+- Aynı oynatıcıyı `prepare()` ile yeniden hazırlamak: yine bozuk.
+
+Yani sorun rendition'da değil, oynayan bir akışın decoder'ının yeniden
+yapılandırılmasında. Bu yüzden kullanıcı kaliteyi değiştirdiğinde oynatıcı
+baştan kuruluyor — yayını yeni açmakla aynı yol. Bedeli, her oynatıcının
+kalite değişiminde gösterdiği kısa tamponlama; o da maskeleniyor.
+
+Bu bir emülatör baypası değil: maliyet yalnızca kullanıcının bilerek yaptığı
+bir değişiklikte doğuyor, ABR'nin kendi kararlarına dokunulmuyor.
+
 ## Kalan iş — build tarafı
 
 Bu dosyadaki hiçbir madde, asıl farkı kapatmaz. Sıradaki iki adım build

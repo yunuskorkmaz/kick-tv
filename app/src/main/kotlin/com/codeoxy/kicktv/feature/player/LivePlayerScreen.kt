@@ -190,6 +190,12 @@ private fun LivePlayback(
     // an hour later still gets its own attempts.
     var reconnectAttempt by remember { mutableIntStateOf(0) }
     var qualityOptions by remember { mutableStateOf<List<QualityOption>>(emptyList()) }
+    // Covers the picture between asking for a different rendition and the
+    // decoder actually producing one. The switch re-buffers either way, and
+    // whatever the surface still holds until then is the previous rendition
+    // — on some decoders drawn at the wrong scale, which reads as two
+    // pictures on top of each other.
+    var switchingRendition by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
     // Starts from the Ayarlar ceiling; the overlay can change it for this
     // session without writing the choice back, the same way chat mode works.
@@ -203,7 +209,18 @@ private fun LivePlayback(
     var chatMode by remember(chatDisplayModeDefault) { mutableStateOf(chatDisplayModeDefault) }
     val isTheatre = isChatVisible && chatMode == ChatDisplayMode.THEATRE
 
-    val player = remember {
+    // Bumped when the viewer picks a quality, which builds a new player.
+    //
+    // Reconfiguring the decoder of a running stream is what breaks: measured
+    // on the emulator, a mid-stream switch to a smaller rendition comes out
+    // drawn twice and offset, and re-preparing the same player does not
+    // clear it — while opening the stream with that ceiling from the start
+    // is perfect. So a deliberate change starts over the way opening a
+    // stream does. It costs the buffering any player shows when you change
+    // quality, and it is masked.
+    var playerGeneration by remember { mutableIntStateOf(0) }
+
+    val player = remember(playerGeneration) {
         buildKickPlayer(context, httpDataSourceFactory).apply {
             setMediaItem(MediaItem.fromUri(detail.playbackUrl!!))
             prepare()
@@ -235,6 +252,11 @@ private fun LivePlayback(
                 qualityOptions = tracks.toQualityOptions()
             }
 
+            // The decoder reporting a new size is the switch having landed.
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                switchingRendition = false
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) reconnectAttempt = 0
@@ -248,6 +270,17 @@ private fun LivePlayback(
     // from the overlay — takes effect on the stream already playing.
     LaunchedEffect(player, sessionMaxHeight) {
         player.applyMaxVideoHeight(sessionMaxHeight)
+    }
+
+    // Cleared by onVideoSizeChanged when the new rendition arrives, and by
+    // this timeout when it does not — a ceiling the stream is already under
+    // changes nothing, and a cover with no end would be worse than the
+    // artefact it hides.
+    LaunchedEffect(playerGeneration) {
+        if (playerGeneration == 0) return@LaunchedEffect
+        switchingRendition = true
+        delay(RENDITION_SWITCH_TIMEOUT_MS)
+        switchingRendition = false
     }
 
     // Quiet reconnect. Chat already does this; the video had nothing but a
@@ -277,7 +310,7 @@ private fun LivePlayback(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(player) {
         onDispose { player.release() }
     }
 
@@ -404,7 +437,10 @@ private fun LivePlayback(
                         .background(Color.Black.copy(alpha = OVERLAY_SCRIM_ALPHA)),
                 )
             }
-            if (isBuffering || reconnectAttempt > 0) {
+            if (switchingRendition) {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+            }
+            if (isBuffering || reconnectAttempt > 0 || switchingRendition) {
                 BufferingIndicator(Modifier.align(Alignment.Center))
             }
             // Composed before the overlay Row so the chat panel's own
@@ -423,7 +459,10 @@ private fun LivePlayback(
                     options = qualityOptions,
                     selected = sessionMaxHeight,
                     onSelect = {
-                        sessionMaxHeight = it
+                        if (it != sessionMaxHeight) {
+                            sessionMaxHeight = it
+                            playerGeneration++
+                        }
                         showQualityMenu = false
                     },
                     onDismiss = { showQualityMenu = false },
@@ -679,6 +718,10 @@ private fun OverlayIconButton(
 // Enough to separate the controls from the picture without hiding what is
 // being watched.
 private const val OVERLAY_SCRIM_ALPHA = 0.35f
+
+// Long enough for a decoder to come back with the new rendition, short
+// enough that a switch which changes nothing is not felt.
+private const val RENDITION_SWITCH_TIMEOUT_MS = 4_000L
 
 private val OVERLAY_BUTTON_SIZE = 46.dp
 private val OVERLAY_LABEL_HEIGHT = 16.dp
