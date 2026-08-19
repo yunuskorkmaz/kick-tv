@@ -83,7 +83,14 @@ private val railItems = listOf(
     RailItem(Destination.Settings, Icons.Default.Settings, "Ayarlar"),
 )
 
-private val RAIL_WIDTH_COLLAPSED = 72.dp
+/**
+ * The width the rail always occupies in the layout. The expanded rail draws
+ * over the content instead of pushing it: content that resizes when the rail
+ * gains focus re-measures every visible card, and with width-derived columns
+ * it also drops a column and re-requests every thumbnail at the new size.
+ */
+val NavRailCollapsedWidth = 72.dp
+
 private val RAIL_WIDTH_EXPANDED = 220.dp
 
 // Long enough to cover the frame or two where focus is in flight between two
@@ -95,6 +102,8 @@ private const val FOCUS_HANDOVER_GRACE_MS = 120L
  * labels while any of its items holds D-pad focus, and collapses again the
  * moment focus moves into the content area. Width change animates via
  * animateContentSize — no scale transform, per the low-RAM constraint.
+ *
+ * Drawn over the content, not beside it: see [NavRailCollapsedWidth].
  */
 @Composable
 fun NavRail(currentRoute: String?, onNavigate: (Destination) -> Unit) {
@@ -125,7 +134,7 @@ fun NavRail(currentRoute: String?, onNavigate: (Destination) -> Unit) {
         modifier = Modifier
             .fillMaxHeight()
             .onFocusChanged { railHasFocus = it.hasFocus }
-            .width(if (isRailExpanded) RAIL_WIDTH_EXPANDED else RAIL_WIDTH_COLLAPSED)
+            .width(if (isRailExpanded) RAIL_WIDTH_EXPANDED else NavRailCollapsedWidth)
             .animateContentSize(animationSpec = tween(durationMillis = 150))
             .background(KickColors.SurfaceElevated)
             .padding(vertical = 20.dp, horizontal = 12.dp),
