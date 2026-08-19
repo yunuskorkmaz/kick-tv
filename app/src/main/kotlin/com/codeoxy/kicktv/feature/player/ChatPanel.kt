@@ -41,6 +41,8 @@ fun ChatPanel(
     isVisible: Boolean,
     messages: List<ChatMessage>,
     emoteUrlsByName: Map<String, String>,
+    // Null while the chatroom lookup is still in flight.
+    isChatAvailable: Boolean?,
     modifier: Modifier = Modifier,
 ) {
     if (!isVisible) return
@@ -66,7 +68,10 @@ fun ChatPanel(
     ) {
         if (messages.isEmpty()) {
             Text(
-                "Sohbete bağlanılıyor...",
+                // Two different silences: a channel whose chat is switched
+                // off will never have messages, and saying "connecting" about
+                // it is just wrong.
+                if (isChatAvailable == false) "Bu kanalda sohbet kapalı" else "Sohbete bağlanılıyor...",
                 color = KickColors.TextSecondary,
                 fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.Center),

@@ -92,6 +92,7 @@ fun LivePlayerScreen(
     val chatDisplayMode by playerViewModel.chatDisplayModeDefault.collectAsState()
     val chatMessages by playerViewModel.messages.collectAsState()
     val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
+    val chatAvailable by playerViewModel.chatAvailable.collectAsState()
 
     LaunchedEffect(slug) { viewModel.loadForPlayback(slug) }
     // Keep the overlay's viewer count current while the stream plays.
@@ -132,6 +133,7 @@ fun LivePlayerScreen(
                         chatDisplayModeDefault = chatDisplayMode ?: ChatDisplayMode.OVERLAY,
                         chatMessages = chatMessages,
                         emoteUrlsByName = emoteUrlsByName,
+                        chatAvailable = chatAvailable,
                         onOpenProfile = onOpenProfile,
                     )
                 } else {
@@ -154,6 +156,7 @@ private fun LivePlayback(
     chatDisplayModeDefault: ChatDisplayMode,
     chatMessages: List<ChatMessage>,
     emoteUrlsByName: Map<String, String>,
+    chatAvailable: Boolean?,
     onOpenProfile: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -345,6 +348,7 @@ private fun LivePlayback(
                 isVisible = isChatVisible,
                 messages = chatMessages,
                 emoteUrlsByName = emoteUrlsByName,
+                isChatAvailable = chatAvailable,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
             if (overlayVisible) {

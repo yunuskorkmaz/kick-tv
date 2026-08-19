@@ -55,6 +55,15 @@ class PlayerViewModel @Inject constructor(
     private val _emoteUrlsByName = MutableStateFlow<Map<String, String>>(emptyMap())
     val emoteUrlsByName: StateFlow<Map<String, String>> = _emoteUrlsByName
 
+    /**
+     * Whether this channel has a chat at all — null while we are still
+     * finding out. A channel with chat switched off has no chatroom id, and
+     * without this the panel sat on "connecting..." forever, which reads as a
+     * broken connection rather than a closed chat.
+     */
+    private val _chatAvailable = MutableStateFlow<Boolean?>(null)
+    val chatAvailable: StateFlow<Boolean?> = _chatAvailable
+
     private var chatJob: Job? = null
     private var connectedSlug: String? = null
 
@@ -70,9 +79,14 @@ class PlayerViewModel @Inject constructor(
         connectedSlug = slug
         chatJob = viewModelScope.launch {
             _emoteUrlsByName.value = chatRepository.getEmotes(slug)
-            // No chatroom id means chat is unavailable for this channel —
-            // the overlay just stays empty rather than erroring.
-            val chatroomId = chatRepository.getChatroomId(slug) ?: return@launch
+            // No chatroom id means chat is unavailable for this channel — the
+            // panel says so and stays empty rather than erroring.
+            val chatroomId = chatRepository.getChatroomId(slug)
+            if (chatroomId == null) {
+                _chatAvailable.value = false
+                return@launch
+            }
+            _chatAvailable.value = true
 
             // Both coroutines below are children of this one and so share its
             // main-thread dispatcher; the window needs no synchronisation.
@@ -103,6 +117,7 @@ class PlayerViewModel @Inject constructor(
         chatJob = null
         connectedSlug = null
         _messages.value = emptyList()
+        _chatAvailable.value = null
     }
 
     override fun onCleared() {
