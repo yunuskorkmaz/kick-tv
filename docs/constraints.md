@@ -20,3 +20,18 @@ Bu dosyadaki her madde bağlayıcıdır. Not değil, kuraldır.
   giren yayıncıları gösterir, o kategorinin tamamını değil.
 - **Spec'teki endpoint envanteri kısmen yanlış.** Bazı belgelenmiş yollar 404 veriyor veya auth istiyor; çalışanlar canlı API'yi yoklayarak bulundu. Bir yolu spec'ten alıp güvenmeden önce koddaki mevcut kullanıma bak.
 - **Spekülatif soyutlama yok.** Feature flag, bu fazın kapsamında olmayan ekran/endpoint için hazırlık kodu yazma.
+- **Izgara ekranlarında odak `rememberGridFocus` ile kurulur.** Doğrudan
+  `FocusRequester`'ı ilk karta bağlayıp her kompozisyonda `requestFocus`
+  çağırma: ekrana dönüşte kullanıcıyı listenin başına atar, kaydırma konumu
+  geri yüklendiyse hedef kart kompoze olmadığı için istek sessizce düşer ve
+  hiçbir şey odaklı kalmaz. `core/ui/GridFocus.kt` konumu hatırlıyor ve ilk
+  karta düşüyor.
+- **Rail içeriğin üstüne çizilir, yanına değil.** İçerik alanının genişliği
+  rail'in açık/kapalı olmasına göre değişmemeli: genişlik değişimi
+  `GridCells.Adaptive` sütun sayısını düşürüyor, tüm kartları yeniden
+  ölçtürüyor ve thumbnail'ları yeni boyutta yeniden indirtiyor. Yerleşim her
+  zaman `NavRailCollapsedWidth` kadar yer ayırır.
+- **Kick uçlarına OkHttp `Cache` verilmez.** Feed `max-age=60` gönderiyor ama
+  repository aynı pencereyi zaten bellekte tutuyor; disk cache'i yenilemeyi
+  bozar (bkz. `docs/decisions/0008-gorsel-disk-cache-ve-http-cache-olcumu.md`).
+
