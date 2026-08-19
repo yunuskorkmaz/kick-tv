@@ -63,12 +63,12 @@ fun LoadingDots(modifier: Modifier = Modifier) {
 }
 
 /**
- * Shown while a player is buffering. Without it a stalled stream is a black
- * screen, which reads as the app having frozen rather than the network
- * having stalled. Carries its own dark pill because it sits over video.
+ * A label and the dots on a dark pill, for work happening over content that
+ * stays on screen — a buffering stream, a grid being refreshed under the
+ * cards already showing.
  */
 @Composable
-fun BufferingIndicator(modifier: Modifier = Modifier) {
+fun LoadingPill(text: String, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
@@ -76,9 +76,19 @@ fun BufferingIndicator(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Yükleniyor", color = KickColors.TextPrimary, fontSize = 13.sp)
+        Text(text, color = KickColors.TextPrimary, fontSize = 13.sp)
         LoadingDots()
     }
+}
+
+/**
+ * Shown while a player is buffering. Without it a stalled stream is a black
+ * screen, which reads as the app having frozen rather than the network
+ * having stalled.
+ */
+@Composable
+fun BufferingIndicator(modifier: Modifier = Modifier) {
+    LoadingPill("Yükleniyor", modifier)
 }
 
 private const val DOT_COUNT = 3

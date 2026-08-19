@@ -24,6 +24,7 @@ import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.AppendErrorRow
 import com.codeoxy.kicktv.core.ui.AppendLoadingRow
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.LoadingPill
 import com.codeoxy.kicktv.core.ui.LoadingState
 import com.codeoxy.kicktv.core.ui.rememberGridFocus
 
@@ -117,6 +118,17 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // Pressing Ana Sayfa while already here reloads the feed. With cards
+        // already on screen there was nothing to show for it, so the press
+        // looked like it had done nothing at all. The grid stays up and keeps
+        // its focus; only this says work is happening.
+        if (refreshState is LoadState.Loading && channels.itemCount > 0) {
+            LoadingPill(
+                "Yenileniyor",
+                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp),
+            )
         }
     }
 }
