@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The window is painted before Compose draws its first frame, so its
+        background is what a cold start actually shows. Left on the platform
+        theme it was a colour that belongs to no part of this app; it is the
+        same ground as KickColors.Background now, and the launch reads as the
+        app opening rather than something else flashing past.
+    -->
+    <style name="Theme.KickTv" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/kick_background</item>
+    </style>
+</resources>

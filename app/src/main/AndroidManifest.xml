@@ -13,7 +13,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        android:theme="@style/Theme.KickTv">
         <!-- A TV box switches HDMI resolution and HDR mode as playback
              starts, and recreating the Activity for that restarts the stream
              from the top. Compose reads the new configuration on its own, so
