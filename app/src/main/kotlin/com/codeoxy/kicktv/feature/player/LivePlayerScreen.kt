@@ -412,6 +412,12 @@ private fun LivePlayback(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(end = if (isTheatre) CHAT_PANEL_WIDTH else 0.dp),
+                // The view outlives the player: picking a quality builds a new
+                // one, and without this the surface keeps pointing at the
+                // released instance and the picture simply stops.
+                update = { view ->
+                    if (view.player !== player) view.player = player
+                },
                 factory = {
                     PlayerView(context).apply {
                         this.player = player

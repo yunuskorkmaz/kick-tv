@@ -290,6 +290,11 @@ private fun VodPlayback(
         } else {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
+                // The view outlives the player when the source changes: without
+                // this the surface keeps pointing at the released instance.
+                update = { view ->
+                    if (view.player !== player) view.player = player
+                },
                 factory = {
                     PlayerView(context).apply {
                         this.player = player
