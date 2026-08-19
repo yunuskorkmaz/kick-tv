@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val channels = viewModel.liveChannels.collectAsLazyPagingItems()
+    val favoriteSlugs by viewModel.favoriteSlugs.collectAsState()
     val refreshState = channels.loadState.refresh
 
     // Rail's Home press while already here doubles as pull-to-refresh.
@@ -91,6 +94,8 @@ fun HomeScreen(
                             LiveChannelCard(
                                 channel = channel,
                                 onClick = { onChannelClick(channel.slug) },
+                                onLongClick = { viewModel.toggleFavorite(channel) },
+                                isFavorite = channel.slug in favoriteSlugs,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(gridFocus.itemModifier(index, channels.itemCount)),

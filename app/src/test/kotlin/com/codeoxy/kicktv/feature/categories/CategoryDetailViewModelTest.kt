@@ -6,12 +6,15 @@ import com.codeoxy.kicktv.data.categories.CategoryLivestreamsPage
 import com.codeoxy.kicktv.data.channels.LiveChannel
 import io.mockk.coEvery
 import io.mockk.coVerify
+import com.codeoxy.kicktv.data.favorites.FavoritesRepository
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -25,6 +28,14 @@ import org.junit.Test
 class CategoryDetailViewModelTest {
 
     private val repository = mockk<CategoriesRepository>()
+
+    // Only read for the favourite marks these tests do not assert on.
+
+    private val favoritesRepository = mockk<FavoritesRepository>(relaxed = true).also {
+
+        every { it.favoriteSlugs } returns flowOf(emptySet())
+
+    }
 
     @Before
     fun setUp() {
@@ -55,7 +66,7 @@ class CategoryDetailViewModelTest {
         // the null-slug branch hands back an already-empty PagingData, which
         // never produces the load states asSnapshot() waits on, so collecting
         // it that way would hang until the test times out.
-        val viewModel = CategoryDetailViewModel(repository)
+        val viewModel = CategoryDetailViewModel(repository, favoritesRepository)
 
         assertNotNull(viewModel.liveChannels.first())
         coVerify(exactly = 0) { repository.getCategoryLivestreams(any(), any()) }
@@ -66,7 +77,7 @@ class CategoryDetailViewModelTest {
         coEvery { repository.getCategoryLivestreams(slug = "just-chatting", page = 1) } returns
             CategoryLivestreamsPage(channels = (1..3).map { channel(it) }, hasNextPage = false)
 
-        val viewModel = CategoryDetailViewModel(repository)
+        val viewModel = CategoryDetailViewModel(repository, favoritesRepository)
         viewModel.load("just-chatting")
 
         val snapshot = viewModel.liveChannels.asSnapshot()
@@ -81,7 +92,7 @@ class CategoryDetailViewModelTest {
         coEvery { repository.getCategoryLivestreams(slug = "gta-v", page = 1) } returns
             CategoryLivestreamsPage(channels = listOf(channel(9)), hasNextPage = false)
 
-        val viewModel = CategoryDetailViewModel(repository)
+        val viewModel = CategoryDetailViewModel(repository, favoritesRepository)
 
         viewModel.load("just-chatting")
         assertEquals(listOf("streamer1"), viewModel.liveChannels.asSnapshot().map { it.slug })
@@ -97,7 +108,7 @@ class CategoryDetailViewModelTest {
         coEvery { repository.getCategoryLivestreams(slug = "just-chatting", page = 1) } returns
             CategoryLivestreamsPage(channels = listOf(channel(1)), hasNextPage = false)
 
-        val viewModel = CategoryDetailViewModel(repository)
+        val viewModel = CategoryDetailViewModel(repository, favoritesRepository)
         viewModel.load("just-chatting")
         viewModel.load("just-chatting")
 
@@ -114,7 +125,7 @@ class CategoryDetailViewModelTest {
         coEvery { repository.getCategoryLivestreams(slug = "quiet", page = 1) } returns
             CategoryLivestreamsPage(channels = emptyList(), hasNextPage = false)
 
-        val viewModel = CategoryDetailViewModel(repository)
+        val viewModel = CategoryDetailViewModel(repository, favoritesRepository)
         viewModel.load("quiet")
 
         assertTrue(viewModel.liveChannels.asSnapshot().isEmpty())
