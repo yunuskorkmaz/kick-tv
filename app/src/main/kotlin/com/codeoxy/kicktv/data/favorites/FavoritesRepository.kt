@@ -51,6 +51,19 @@ class FavoritesRepository @Inject constructor(
         }
     }
 
+    /**
+     * Removes by slug, without a snapshot to match against. A channel that
+     * was renamed or deleted can no longer be opened, so the profile screen's
+     * favourite button is out of reach — this is the only way its entry can
+     * be got rid of.
+     */
+    suspend fun remove(slug: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[FAVORITES] ?: emptySet()
+            prefs[FAVORITES] = current.filterNot { decode(it)?.slug == slug }.toSet()
+        }
+    }
+
     private fun decode(raw: String): FavoriteChannel? =
         runCatching { Json.decodeFromString(FavoriteChannel.serializer(), raw) }.getOrNull()
 

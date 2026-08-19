@@ -53,6 +53,11 @@ class PlayerViewModel @Inject constructor(
         .map { it.chatDisplayMode }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Resolution ceiling from Ayarlar; null means "let the player choose". */
+    val maxVideoHeight: StateFlow<Int?> = settingsRepository.settings
+        .map { it.maxVideoQuality.maxHeight }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages
 

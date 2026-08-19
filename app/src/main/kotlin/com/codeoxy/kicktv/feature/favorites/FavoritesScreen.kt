@@ -1,11 +1,16 @@
 package com.codeoxy.kicktv.feature.favorites
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -14,16 +19,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.ConfirmDialog
+import com.codeoxy.kicktv.core.ui.GridFocusState
+import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.core.ui.rememberGridFocus
 
@@ -41,6 +58,16 @@ fun FavoritesScreen(
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+
+    // Held down on a row: the way out of a favourite without opening its
+    // profile, and the only way out for one whose profile no longer opens.
+    var pendingRemoval by remember { mutableStateOf<FavoriteChannelStatus?>(null) }
+
+    // Without this the remote lands on the rail with nothing selected in the
+    // list, so arrow keys have nowhere to travel and the app feels frozen.
+    // Keyed on arrival and on the dialog closing: a background refresh must
+    // not drag focus to the top, but a dismissed dialog has to give it back.
+    val gridFocus = rememberGridFocus()
 
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         when (val current = state) {
@@ -64,9 +91,34 @@ fun FavoritesScreen(
                         modifier = Modifier.align(Alignment.Center),
                     )
                 } else {
-                    FavoritesList(favorites = favorites, onChannelClick = onChannelClick)
+                    LaunchedEffect(favorites.isNotEmpty(), pendingRemoval == null) {
+                        if (favorites.isNotEmpty() && pendingRemoval == null) gridFocus.restore()
+                    }
+                    FavoritesList(
+                        favorites = favorites,
+                        gridFocus = gridFocus,
+                        onChannelClick = { slug, isLive -> onChannelClick(slug, isLive) },
+                        onRemoveRequest = { pendingRemoval = it },
+                    )
                 }
             }
+        }
+
+        pendingRemoval?.let { status ->
+            ConfirmDialog(
+                title = status.username,
+                message = if (status.isMissing) {
+                    "Bu kanal artık bulunamıyor — adı değişmiş ya da hesabı kapanmış olabilir. Favorilerden çıkarılsın mı?"
+                } else {
+                    "Favorilerden çıkarılsın mı?"
+                },
+                confirmLabel = "Favorilerden Çıkar",
+                onConfirm = {
+                    viewModel.removeFavorite(status.slug)
+                    pendingRemoval = null
+                },
+                onDismiss = { pendingRemoval = null },
+            )
         }
     }
 }
@@ -74,19 +126,12 @@ fun FavoritesScreen(
 @Composable
 private fun FavoritesList(
     favorites: List<FavoriteChannelStatus>,
+    gridFocus: GridFocusState,
     onChannelClick: (slug: String, isLive: Boolean) -> Unit,
+    onRemoveRequest: (FavoriteChannelStatus) -> Unit,
 ) {
     val liveChannels = favorites.filter { it.isLive }
     val offlineChannels = favorites.filter { !it.isLive }
-
-    // Without this the remote lands on the rail with nothing selected in the
-    // list, so arrow keys have nowhere to travel and the app feels frozen.
-    // Keyed on nothing but arrival: a background refresh that flips a channel
-    // live must not drag focus back to the top of the list.
-    val gridFocus = rememberGridFocus()
-    LaunchedEffect(favorites.isNotEmpty()) {
-        if (favorites.isNotEmpty()) gridFocus.restore()
-    }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(FAVORITES_COLUMNS),
@@ -103,7 +148,11 @@ private fun FavoritesList(
             itemsIndexed(liveChannels, key = { _, status -> status.slug }) { index, status ->
                 FavoriteChannelRow(
                     status = status,
-                    onClick = { onChannelClick(status.slug, status.isLive) },
+                    onClick = {
+                        if (status.isMissing) onRemoveRequest(status)
+                        else onChannelClick(status.slug, status.isLive)
+                    },
+                    onLongClick = { onRemoveRequest(status) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(gridFocus.itemModifier(index, favorites.size)),
@@ -117,7 +166,11 @@ private fun FavoritesList(
             itemsIndexed(offlineChannels, key = { _, status -> status.slug }) { index, status ->
                 FavoriteChannelRow(
                     status = status,
-                    onClick = { onChannelClick(status.slug, status.isLive) },
+                    onClick = {
+                        if (status.isMissing) onRemoveRequest(status)
+                        else onChannelClick(status.slug, status.isLive)
+                    },
+                    onLongClick = { onRemoveRequest(status) },
                     modifier = Modifier
                         .fillMaxWidth()
                         // Offline rows continue the live ones' numbering, so

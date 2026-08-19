@@ -4,10 +4,13 @@ import androidx.paging.testing.asSnapshot
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.channels.LiveChannel
 import com.codeoxy.kicktv.data.channels.LivestreamsPage
+import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -19,6 +22,12 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
+
+    // Only read for the favourite marks on the cards, which these tests do
+    // not assert on.
+    private val favoritesRepository = mockk<FavoritesRepository>(relaxed = true).also {
+        every { it.favoriteSlugs } returns flowOf(emptySet())
+    }
 
     @Before
     fun setUp() {
@@ -43,7 +52,7 @@ class HomeViewModelTest {
                 hasNextPage = false,
             )
 
-        val viewModel = HomeViewModel(repository)
+        val viewModel = HomeViewModel(repository, favoritesRepository)
 
         val snapshot = viewModel.liveChannels.asSnapshot()
 

@@ -45,15 +45,21 @@ data class ChannelPage(
 )
 
 /**
- * The live half of a channel on its own: whether it is broadcasting, how many
- * are watching and under what title.
+ * What asking Kick about a channel came back with.
  *
- * The full channel document answers this too, but it drags every past
- * broadcast along with it — far too much to re-download every 30 seconds for
- * a viewer counter, or once per channel for a screen full of favourites.
+ * [NotFound] and [Unavailable] are different answers and the difference is
+ * the whole point: a channel that was renamed or closed its account answers
+ * 404 forever, while a channel we simply could not reach right now is fine
+ * and will answer next time. Treating the first as the second leaves a
+ * favourite that can never be opened and never be removed.
  */
-data class LiveStatus(
-    val isLive: Boolean,
-    val viewerCount: Int,
-    val title: String?,
-)
+sealed interface ChannelLookup {
+    data class Found(val detail: ChannelDetail) : ChannelLookup
+
+    /** The slug does not resolve — renamed, or the account is gone. */
+    data object NotFound : ChannelLookup
+
+    /** Network, server, or anything else that may pass. */
+    data object Unavailable : ChannelLookup
+}
+

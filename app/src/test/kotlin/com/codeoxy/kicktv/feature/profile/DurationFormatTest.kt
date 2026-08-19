@@ -33,4 +33,14 @@ class DurationFormatTest {
         assertEquals("0:00", formatDuration(0))
         assertEquals("0:00", formatDuration(-5))
     }
+
+    @Test
+    fun `a recording reads as hours, minutes and seconds, every field padded`() {
+        assertEquals("03:24:59", formatRecordingDuration(3 * 3600 + 24 * 60 + 59))
+        // Three quarters of an hour, not forty-five seconds — which is what
+        // the unpadded "45:23" left open to interpretation.
+        assertEquals("00:45:23", formatRecordingDuration(45 * 60 + 23))
+        assertEquals("00:00:00", formatRecordingDuration(0))
+        assertEquals("00:00:00", formatRecordingDuration(-5))
+    }
 }

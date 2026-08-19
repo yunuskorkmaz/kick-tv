@@ -4,6 +4,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.codeoxy.kicktv.BuildConfig
 import com.codeoxy.kicktv.network.GitHubApi
+import com.codeoxy.kicktv.network.gitHubAuthInterceptor
 import com.codeoxy.kicktv.network.buildKickCdnHttpClient
 import com.codeoxy.kicktv.network.KickWebApi
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -12,7 +13,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
-import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -41,7 +41,7 @@ object NetworkModule {
             .apply {
                 val token = BuildConfig.GITHUB_UPDATE_TOKEN
                 if (token.isNotBlank()) {
-                    addInterceptor(githubAuthInterceptor(token))
+                    addInterceptor(gitHubAuthInterceptor(token))
                 }
                 if (BuildConfig.DEBUG) {
                     addInterceptor(
@@ -102,18 +102,4 @@ object NetworkModule {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(GitHubApi::class.java)
-}
-
-/** Only GitHub sees this; Kick requests stay credential-free. */
-private fun githubAuthInterceptor(token: String) = Interceptor { chain ->
-    val request = chain.request()
-    val host = request.url.host
-    if (host != "api.github.com" && host != "github.com") {
-        return@Interceptor chain.proceed(request)
-    }
-    chain.proceed(
-        request.newBuilder()
-            .header("Authorization", "Bearer $token")
-            .build(),
-    )
 }

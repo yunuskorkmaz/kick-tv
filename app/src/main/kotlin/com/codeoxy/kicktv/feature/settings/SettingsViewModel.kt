@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.data.settings.ChatDisplayMode
 import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
+import com.codeoxy.kicktv.data.settings.MaxVideoQuality
 import com.codeoxy.kicktv.data.settings.Settings
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,6 +35,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { repository.setChatDisplayMode(mode) }
                 .onFailure { Log.w("SettingsViewModel", "Failed to save chat display mode", it) }
+        }
+    }
+
+    fun setMaxVideoQuality(quality: MaxVideoQuality) {
+        viewModelScope.launch {
+            runCatching { repository.setMaxVideoQuality(quality) }
+                .onFailure { Log.w("SettingsViewModel", "Failed to save max video quality", it) }
         }
     }
 

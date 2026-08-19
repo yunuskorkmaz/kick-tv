@@ -45,6 +45,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import com.codeoxy.kicktv.core.player.applyMaxVideoHeight
 import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
@@ -62,6 +63,7 @@ fun ClipPlayerScreen(
     viewModel: ClipPlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val maxVideoHeight by viewModel.maxVideoHeight.collectAsState()
 
     LaunchedEffect(clipId) { viewModel.load(clipId) }
 
@@ -86,6 +88,7 @@ fun ClipPlayerScreen(
                         clip = current.data,
                         videoUrl = videoUrl,
                         httpDataSourceFactory = viewModel.httpDataSourceFactory,
+                        maxVideoHeight = maxVideoHeight,
                     )
                 } else {
                     Text(
@@ -104,6 +107,7 @@ private fun ClipPlayback(
     clip: Clip,
     videoUrl: String,
     httpDataSourceFactory: HttpDataSource.Factory,
+    maxVideoHeight: Int?,
 ) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
@@ -146,6 +150,10 @@ private fun ClipPlayback(
             player.removeListener(listener)
             player.release()
         }
+    }
+
+    LaunchedEffect(player, maxVideoHeight) {
+        player.applyMaxVideoHeight(maxVideoHeight)
     }
 
     // A TV screensaver would otherwise cut in mid-playback: video isn't
@@ -217,6 +225,11 @@ private fun ClipPlayback(
         } else {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
+                // The view outlives the player when the source changes: without
+                // this the surface keeps pointing at the released instance.
+                update = { view ->
+                    if (view.player !== player) view.player = player
+                },
                 factory = {
                     PlayerView(context).apply {
                         this.player = player

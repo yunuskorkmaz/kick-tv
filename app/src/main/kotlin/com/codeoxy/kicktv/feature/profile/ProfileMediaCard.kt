@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +42,13 @@ fun ProfileMediaCard(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * How far through this recording the viewer got, 0..1, or null for one
+     * they have not started. Drawn as a line across the bottom of the
+     * thumbnail — the same shorthand every video app uses, and the only
+     * place the resumed position is visible at all.
+     */
+    watchedFraction: Float? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused = interactionSource.collectIsFocusedAsState().value
@@ -96,6 +105,37 @@ fun ProfileMediaCard(
                         .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(3.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
+                if (watchedFraction != null) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(WATCHED_LINE_HEIGHT)
+                            // The track is what says "you started this" when
+                            // the progress itself is a sliver: a five-hour
+                            // broadcast watched for twenty-five minutes is
+                            // eight percent of the card, and a dark track on
+                            // a dark thumbnail showed nothing at all.
+                            .background(KickColors.TextSecondary.copy(alpha = 0.55f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                // Floored so "started" is always legible.
+                                // Broadcasts run for hours: twenty-five
+                                // minutes into a five-hour stream is eight
+                                // percent, and a minute in is half of one —
+                                // truthful widths that show the viewer
+                                // nothing. Below the floor the bar says
+                                // "you have been here", which is the part
+                                // that matters.
+                                .fillMaxWidth(
+                                    watchedFraction.coerceIn(MIN_VISIBLE_WATCHED_FRACTION, 1f),
+                                )
+                                .background(KickColors.Accent),
+                        )
+                    }
+                }
             }
             Text(
                 title,
@@ -108,3 +148,8 @@ fun ProfileMediaCard(
         }
     }
 }
+
+// Thin enough to read as a mark on the picture rather than part of the card.
+private val WATCHED_LINE_HEIGHT = 5.dp
+
+private const val MIN_VISIBLE_WATCHED_FRACTION = 0.04f

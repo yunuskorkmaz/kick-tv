@@ -60,9 +60,13 @@ private fun formatFollowers(count: Int): String = when {
     else -> count.toString()
 }
 
+/**
+ * Order matters: the first available tab is the one that opens. Someone who
+ * opens a channel is usually after the broadcast, not the highlights.
+ */
 private enum class ProfileTab(val label: String) {
-    Clips("Clip'ler"),
     Videos("Geçmiş Yayınlar"),
+    Clips("Clip'ler"),
 }
 
 @Composable
@@ -77,6 +81,7 @@ fun ProfileScreen(
     val isFavorite by viewModel.isFavorite.collectAsState()
     val clips by viewModel.clips.collectAsState()
     val videos by viewModel.videos.collectAsState()
+    val watchedFractions by viewModel.watchedFractions.collectAsState()
 
     LaunchedEffect(slug) { viewModel.load(slug) }
 
@@ -93,6 +98,7 @@ fun ProfileScreen(
                 isFavorite = isFavorite,
                 clips = clips,
                 videos = videos,
+                watchedFractions = watchedFractions,
                 onWatchLive = onWatchLive,
                 onToggleFavorite = { viewModel.toggleFavorite(current.data) },
                 onClipClick = onClipClick,
@@ -117,6 +123,7 @@ private fun ProfileContent(
     isFavorite: Boolean,
     clips: List<Clip>?,
     videos: List<Video>?,
+    watchedFractions: Map<String, Float>,
     onWatchLive: (playbackUrl: String) -> Unit,
     onToggleFavorite: () -> Unit,
     onClipClick: (String) -> Unit,
@@ -126,8 +133,8 @@ private fun ProfileContent(
     // zero results — only a failed/undocumented-endpoint fetch (null) hides
     // it, per the design spec.
     val availableTabs = buildList {
-        if (clips != null) add(ProfileTab.Clips)
         if (videos != null) add(ProfileTab.Videos)
+        if (clips != null) add(ProfileTab.Clips)
     }
     var selectedTab by remember(availableTabs) { mutableStateOf(availableTabs.firstOrNull()) }
 
@@ -197,9 +204,10 @@ private fun ProfileContent(
                         ProfileMediaCard(
                             title = video.title,
                             thumbnailUrl = video.thumbnailUrl,
-                            subtitle = formatDuration(video.durationSeconds),
+                            subtitle = formatRecordingDuration(video.durationSeconds),
                             onClick = { onVideoClick(video.uuid) },
                             modifier = Modifier.fillMaxWidth(),
+                            watchedFraction = watchedFractions[video.uuid],
                         )
                     }
                 }

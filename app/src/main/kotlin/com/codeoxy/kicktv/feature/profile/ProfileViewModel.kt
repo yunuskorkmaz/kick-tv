@@ -10,11 +10,15 @@ import com.codeoxy.kicktv.data.clips.Clip
 import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
+import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.videos.Video
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -25,6 +29,7 @@ class ProfileViewModel @Inject constructor(
     private val repository: ChannelsRepository,
     private val favoritesRepository: FavoritesRepository,
     private val clipsRepository: ClipsRepository,
+    private val positions: PlaybackPositionsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState<ChannelDetail>>(UiState.Loading)
@@ -46,6 +51,26 @@ class ProfileViewModel @Inject constructor(
 
     private val _videos = MutableStateFlow<List<Video>?>(null)
     val videos: StateFlow<List<Video>?> = _videos
+
+    /**
+     * How far through each recording the viewer got, keyed by uuid, 0..1.
+     * This is the only place the resumed position from 0009 is visible: the
+     * card draws it as a line under the thumbnail.
+     *
+     * Combined from the stored positions rather than read once, because this
+     * screen is still on the back stack while a recording plays and does not
+     * reload on the way back — read once, it would go on saying "not
+     * started" about the thing the viewer just watched.
+     */
+    val watchedFractions: StateFlow<Map<String, Float>> =
+        combine(_videos, positions.positions) { videos, stored ->
+            videos.orEmpty().mapNotNull { video ->
+                val positionMs = stored[video.uuid] ?: return@mapNotNull null
+                val durationMs = video.durationSeconds * 1_000L
+                if (durationMs <= 0L) return@mapNotNull null
+                video.uuid to (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+            }.toMap()
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /**
      * Profile screen load: one channel request (detail + past broadcasts come
@@ -97,14 +122,15 @@ class ProfileViewModel @Inject constructor(
     }
 
     /**
-     * Polled while the player is open, so it asks the livestream endpoint
-     * rather than re-downloading the whole channel document (past broadcasts
-     * included) every 30 seconds for one number.
+     * Polled while the player is open. It re-reads the whole channel payload
+     * for one number, which is wasteful — but the lightweight livestream
+     * endpoint answers 401 to this app, so there is nothing cheaper that
+     * works (measured 2026-08-19, see constraints).
      */
     fun refreshViewerCount(slug: String) {
         viewModelScope.launch {
-            repository.getLiveStatus(slug)?.let {
-                _liveViewerCount.value = it.viewerCount
+            repository.getChannelDetail(slug)?.let {
+                _liveViewerCount.value = it.liveViewerCount
             }
         }
     }

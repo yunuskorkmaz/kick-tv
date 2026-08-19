@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -52,17 +54,21 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.codeoxy.kicktv.core.player.applyMaxVideoHeight
 import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.BufferingIndicator
@@ -99,6 +105,7 @@ fun LivePlayerScreen(
     val chatMessages by playerViewModel.messages.collectAsState()
     val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
     val chatAvailable by playerViewModel.chatAvailable.collectAsState()
+    val maxVideoHeight by playerViewModel.maxVideoHeight.collectAsState()
 
     LaunchedEffect(slug) { viewModel.loadForPlayback(slug) }
     // Keep the overlay's viewer count current while the stream plays.
@@ -141,6 +148,7 @@ fun LivePlayerScreen(
                         chatMessages = chatMessages,
                         emoteUrlsByName = emoteUrlsByName,
                         chatAvailable = chatAvailable,
+                        maxVideoHeight = maxVideoHeight,
                         onOpenProfile = onOpenProfile,
                     )
                 } else {
@@ -165,6 +173,7 @@ private fun LivePlayback(
     chatMessages: List<ChatMessage>,
     emoteUrlsByName: Map<String, String>,
     chatAvailable: Boolean?,
+    maxVideoHeight: Int?,
     onOpenProfile: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -180,6 +189,17 @@ private fun LivePlayback(
     // flight. Reset once playback comes back, so a stream that drops again
     // an hour later still gets its own attempts.
     var reconnectAttempt by remember { mutableIntStateOf(0) }
+    var qualityOptions by remember { mutableStateOf<List<QualityOption>>(emptyList()) }
+    // Covers the picture between asking for a different rendition and the
+    // decoder actually producing one. The switch re-buffers either way, and
+    // whatever the surface still holds until then is the previous rendition
+    // — on some decoders drawn at the wrong scale, which reads as two
+    // pictures on top of each other.
+    var switchingRendition by remember { mutableStateOf(false) }
+    var showQualityMenu by remember { mutableStateOf(false) }
+    // Starts from the Ayarlar ceiling; the overlay can change it for this
+    // session without writing the choice back, the same way chat mode works.
+    var sessionMaxHeight by remember(maxVideoHeight) { mutableStateOf(maxVideoHeight) }
     // Integration point for the chat overlay task: state + a place on
     // screen. No Pusher connection or message list yet — this is UI
     // scaffolding only, filled in when chat lands.
@@ -189,7 +209,18 @@ private fun LivePlayback(
     var chatMode by remember(chatDisplayModeDefault) { mutableStateOf(chatDisplayModeDefault) }
     val isTheatre = isChatVisible && chatMode == ChatDisplayMode.THEATRE
 
-    val player = remember {
+    // Bumped when the viewer picks a quality, which builds a new player.
+    //
+    // Reconfiguring the decoder of a running stream is what breaks: measured
+    // on the emulator, a mid-stream switch to a smaller rendition comes out
+    // drawn twice and offset, and re-preparing the same player does not
+    // clear it — while opening the stream with that ceiling from the start
+    // is perfect. So a deliberate change starts over the way opening a
+    // stream does. It costs the buffering any player shows when you change
+    // quality, and it is masked.
+    var playerGeneration by remember { mutableIntStateOf(0) }
+
+    val player = remember(playerGeneration) {
         buildKickPlayer(context, httpDataSourceFactory).apply {
             setMediaItem(MediaItem.fromUri(detail.playbackUrl!!))
             prepare()
@@ -213,6 +244,19 @@ private fun LivePlayback(
 
             // A stalled stream is otherwise indistinguishable from a frozen
             // app: the picture stops and nothing on screen says why.
+            // What this stream actually carries. Kick hands some channels
+            // five renditions and others their source alone, and the top of
+            // the list is not always 1080p — so the menu is built from this
+            // rather than from a list written down here.
+            override fun onTracksChanged(tracks: Tracks) {
+                qualityOptions = tracks.toQualityOptions()
+            }
+
+            // The decoder reporting a new size is the switch having landed.
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                switchingRendition = false
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) reconnectAttempt = 0
@@ -220,6 +264,23 @@ private fun LivePlayback(
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+
+    // Re-applied rather than set once: changing the ceiling — in Ayarlar or
+    // from the overlay — takes effect on the stream already playing.
+    LaunchedEffect(player, sessionMaxHeight) {
+        player.applyMaxVideoHeight(sessionMaxHeight)
+    }
+
+    // Cleared by onVideoSizeChanged when the new rendition arrives, and by
+    // this timeout when it does not — a ceiling the stream is already under
+    // changes nothing, and a cover with no end would be worse than the
+    // artefact it hides.
+    LaunchedEffect(playerGeneration) {
+        if (playerGeneration == 0) return@LaunchedEffect
+        switchingRendition = true
+        delay(RENDITION_SWITCH_TIMEOUT_MS)
+        switchingRendition = false
     }
 
     // Quiet reconnect. Chat already does this; the video had nothing but a
@@ -249,21 +310,24 @@ private fun LivePlayback(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(player) {
         onDispose { player.release() }
     }
 
     // Overlay: any key summons it, 5s of quiet dismisses it, Back closes it
     // before it ever exits the screen.
-    LaunchedEffect(overlayVisible, overlayInteraction) {
-        if (overlayVisible) {
+    LaunchedEffect(overlayVisible, overlayInteraction, showQualityMenu) {
+        // An open menu is the user in the middle of something; the overlay
+        // waits for them rather than sliding out from under it.
+        if (overlayVisible && !showQualityMenu) {
             delay(OVERLAY_HIDE_DELAY_MS)
             overlayVisible = false
         }
     }
     // Back closes the chat panel first (if open), then the info overlay,
     // before it ever exits the screen.
-    BackHandler(enabled = isChatVisible) { isChatVisible = false }
+    BackHandler(enabled = showQualityMenu) { showQualityMenu = false }
+    BackHandler(enabled = isChatVisible && !showQualityMenu) { isChatVisible = false }
     BackHandler(enabled = overlayVisible && !isChatVisible) { overlayVisible = false }
 
     val profileFocusRequester = remember { FocusRequester() }
@@ -348,6 +412,12 @@ private fun LivePlayback(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(end = if (isTheatre) CHAT_PANEL_WIDTH else 0.dp),
+                // The view outlives the player: picking a quality builds a new
+                // one, and without this the surface keeps pointing at the
+                // released instance and the picture simply stops.
+                update = { view ->
+                    if (view.player !== player) view.player = player
+                },
                 factory = {
                     PlayerView(context).apply {
                         this.player = player
@@ -361,7 +431,22 @@ private fun LivePlayback(
                     }
                 },
             )
-            if (isBuffering || reconnectAttempt > 0) {
+            if (overlayVisible) {
+                // The controls used to sit on a gradient alone, and over a
+                // bright stream that read as part of the picture rather than
+                // something that had just opened. Dimming the whole frame is
+                // what every TV player does for the same reason: the state
+                // change has to be felt, not looked for.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = OVERLAY_SCRIM_ALPHA)),
+                )
+            }
+            if (switchingRendition) {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+            }
+            if (isBuffering || reconnectAttempt > 0 || switchingRendition) {
                 BufferingIndicator(Modifier.align(Alignment.Center))
             }
             // Composed before the overlay Row so the chat panel's own
@@ -375,6 +460,24 @@ private fun LivePlayback(
                 isChatAvailable = chatAvailable,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
+            if (overlayVisible && showQualityMenu) {
+                QualityMenu(
+                    options = qualityOptions,
+                    selected = sessionMaxHeight,
+                    onSelect = {
+                        if (it != sessionMaxHeight) {
+                            sessionMaxHeight = it
+                            playerGeneration++
+                        }
+                        showQualityMenu = false
+                    },
+                    onDismiss = { showQualityMenu = false },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = if (isChatVisible) CHAT_PANEL_WIDTH + 32.dp else 32.dp)
+                        .padding(bottom = 150.dp),
+                )
+            }
             if (overlayVisible) {
                 // YouTube-style bottom sheet: avatar (select → profile) next to
                 // channel info, rising out of a bottom gradient.
@@ -383,15 +486,22 @@ private fun LivePlayback(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .background(
+                            // Deeper and longer than before: the channel name
+                            // and the buttons have to hold against whatever
+                            // the stream happens to be showing.
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
+                                listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.75f),
+                                    Color.Black.copy(alpha = 0.95f),
+                                ),
                             ),
                         )
                         // Leave room for the chat panel so the toggle button
                         // (and the rest of this row) isn't drawn underneath it.
                         .padding(end = if (isChatVisible) CHAT_PANEL_WIDTH else 0.dp)
                         .padding(horizontal = 32.dp)
-                        .padding(top = 48.dp, bottom = 26.dp),
+                        .padding(top = 72.dp, bottom = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -413,9 +523,12 @@ private fun LivePlayback(
                                 disabledScale = 1f,
                                 focusedDisabledScale = 1f,
                             ),
+                            // White, not accent: focus has to be one thing and
+                            // one thing only here — accent already means live,
+                            // category, and switched-on elsewhere on this bar.
                             border = ClickableSurfaceDefaults.border(
                                 focusedBorder = Border(
-                                    border = BorderStroke(3.dp, KickColors.Accent),
+                                    border = BorderStroke(3.dp, KickColors.TextPrimary),
                                     shape = CircleShape,
                                 ),
                             ),
@@ -438,13 +551,19 @@ private fun LivePlayback(
                         }
                         // Tooltip-style hint so it's obvious the avatar is the
                         // way into the profile; lights up while focused.
-                        Text(
-                            "Profile git",
-                            color = if (avatarFocused) KickColors.Accent else KickColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = if (avatarFocused) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.padding(top = 5.dp),
-                        )
+                        Box(
+                            modifier = Modifier.padding(top = 5.dp).height(OVERLAY_LABEL_HEIGHT),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (avatarFocused) {
+                                Text(
+                                    "Profil",
+                                    color = KickColors.TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
                     Column(
                         modifier = Modifier.weight(1f),
@@ -487,110 +606,152 @@ private fun LivePlayback(
                     // Only offered while chat is on screen — switching the
                     // layout of a hidden panel would do nothing visible.
                     if (isChatVisible) {
-                        ChatModeButton(
-                            isTheatre = chatMode == ChatDisplayMode.THEATRE,
+                        val isTheatre = chatMode == ChatDisplayMode.THEATRE
+                        OverlayIconButton(
+                            icon = if (isTheatre) LayoutTheatreIcon else LayoutOverlayIcon,
+                            label = if (isTheatre) "Tiyatro" else "Üstte",
+                            isActive = isTheatre,
                             onClick = {
-                                chatMode = if (chatMode == ChatDisplayMode.THEATRE) {
-                                    ChatDisplayMode.OVERLAY
-                                } else {
-                                    ChatDisplayMode.THEATRE
-                                }
+                                chatMode = if (isTheatre) ChatDisplayMode.OVERLAY else ChatDisplayMode.THEATRE
                             },
                         )
                     }
-                    ChatToggleButton(
-                        isChatVisible = isChatVisible,
+                    OverlayIconButton(
+                        icon = ChatBubbleIcon,
+                        label = "Sohbet",
+                        isActive = isChatVisible,
                         onClick = { isChatVisible = !isChatVisible },
                     )
+                    // Only offered when there is something to choose between:
+                    // a channel served at source alone has one rendition and
+                    // a menu listing it would be furniture.
+                    if (qualityOptions.size > 1) {
+                        OverlayIconButton(
+                            icon = QualityIcon,
+                            label = "Kalite",
+                            isActive = sessionMaxHeight != null,
+                            onClick = { showQualityMenu = !showQualityMenu },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * A round icon button for the player overlay.
+ *
+ * Focus and state are told apart on purpose. Everywhere else in this app the
+ * accent green means several things at once — live, category, active,
+ * focused — and on the overlay that made "what am I about to press" a guess.
+ * Here focus is the only thing that fills the button white, the way TV
+ * launchers signal it, and green is left to mean "this is switched on".
+ *
+ * The label appears only under the focused button: five words across the
+ * bottom of a stream is clutter, and the one word the viewer needs is the
+ * one they are pointing at.
+ */
 @Composable
-private fun ChatModeButton(isTheatre: Boolean, onClick: () -> Unit) {
+private fun OverlayIconButton(
+    icon: ImageVector,
+    label: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+) {
     val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
-            focusedContainerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
-            pressedContainerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
-        ),
-        scale = ClickableSurfaceDefaults.scale(
-            scale = 1f,
-            focusedScale = 1f,
-            pressedScale = 1f,
-            disabledScale = 1f,
-            focusedDisabledScale = 1f,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            // Active state's container is already Accent — an Accent focus
-            // border on top of it would be invisible, so focus uses the
-            // opposite-contrast color and a thicker stroke there.
-            focusedBorder = Border(
-                border = BorderStroke(
-                    if (isTheatre) 3.dp else 2.dp,
-                    if (isTheatre) KickColors.TextPrimary else KickColors.Accent,
-                ),
-                shape = RoundedCornerShape(8.dp),
-            ),
-        ),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-        modifier = Modifier.pointerInput(Unit) { detectTapGestures { onClick() } },
+    val isFocused = interactionSource.collectIsFocusedAsState().value
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(
-            if (isTheatre) "Tiyatro" else "Üstte",
-            color = if (isTheatre) KickColors.AccentText else KickColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+        Surface(
+            onClick = onClick,
+            interactionSource = interactionSource,
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = Color.Black.copy(alpha = 0.55f),
+                focusedContainerColor = KickColors.TextPrimary,
+                pressedContainerColor = KickColors.TextPrimary,
+            ),
+            // No scale on focus — the fill is the signal, per the low-RAM
+            // performance constraint.
+            scale = ClickableSurfaceDefaults.scale(
+                scale = 1f,
+                focusedScale = 1f,
+                pressedScale = 1f,
+                disabledScale = 1f,
+                focusedDisabledScale = 1f,
+            ),
+            shape = ClickableSurfaceDefaults.shape(CircleShape),
+            modifier = Modifier.size(OVERLAY_BUTTON_SIZE),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // tv-material swallows touch; the tap handler on the
+                    // content keeps mouse clicks working on the emulator.
+                    .pointerInput(Unit) { detectTapGestures { onClick() } },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = when {
+                        isFocused -> KickColors.Background
+                        isActive -> KickColors.Accent
+                        else -> KickColors.TextPrimary
+                    },
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        // Height is held whether or not the label shows, so focusing a
+        // button does not shift the row it sits in.
+        Box(modifier = Modifier.height(OVERLAY_LABEL_HEIGHT), contentAlignment = Alignment.Center) {
+            if (isFocused) {
+                Text(
+                    label,
+                    color = KickColors.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 
-@Composable
-private fun ChatToggleButton(isChatVisible: Boolean, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
-            focusedContainerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
-            pressedContainerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
-        ),
-        scale = ClickableSurfaceDefaults.scale(
-            scale = 1f,
-            focusedScale = 1f,
-            pressedScale = 1f,
-            disabledScale = 1f,
-            focusedDisabledScale = 1f,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            // Active state's container is already Accent — an Accent focus
-            // border on top of it would be invisible, so focus uses the
-            // opposite-contrast color there instead.
-            focusedBorder = Border(
-                border = BorderStroke(
-                    if (isChatVisible) 3.dp else 2.dp,
-                    if (isChatVisible) KickColors.TextPrimary else KickColors.Accent,
-                ),
-                shape = RoundedCornerShape(8.dp),
-            ),
-        ),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-        modifier = Modifier.pointerInput(Unit) { detectTapGestures { onClick() } },
-    ) {
-        Text(
-            "Chat",
-            color = if (isChatVisible) KickColors.AccentText else KickColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        )
-    }
+// Enough to separate the controls from the picture without hiding what is
+// being watched.
+private const val OVERLAY_SCRIM_ALPHA = 0.35f
+
+// Long enough for a decoder to come back with the new rendition, short
+// enough that a switch which changes nothing is not felt.
+private const val RENDITION_SWITCH_TIMEOUT_MS = 4_000L
+
+private val OVERLAY_BUTTON_SIZE = 46.dp
+private val OVERLAY_LABEL_HEIGHT = 16.dp
+
+/**
+ * The stream's video renditions as menu options, tallest first, with
+ * "Otomatik" at the top. Frame rate is only spelled out when it is above the
+ * ordinary — "720p60" is worth distinguishing from "720p", "480p30" is not.
+ */
+private fun Tracks.toQualityOptions(): List<QualityOption> {
+    val heights = groups
+        .filter { it.type == C.TRACK_TYPE_VIDEO }
+        .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it) } }
+        .filter { it.height > 0 }
+        .groupBy { it.height }
+        .mapValues { (_, formats) -> formats.maxOf { it.frameRate } }
+
+    if (heights.size < 2) return emptyList()
+
+    return listOf(QualityOption(maxHeight = null, label = "Otomatik")) +
+        heights.entries.sortedByDescending { it.key }.map { (height, frameRate) ->
+            val suffix = if (frameRate > HIGH_FRAME_RATE_THRESHOLD) frameRate.toInt().toString() else ""
+            QualityOption(maxHeight = height, label = "${height}p$suffix")
+        }
 }
 
+private const val HIGH_FRAME_RATE_THRESHOLD = 31f

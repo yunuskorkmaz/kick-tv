@@ -1,8 +1,10 @@
 package com.codeoxy.kicktv.feature.favorites
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.core.ui.UiState
+import com.codeoxy.kicktv.data.channels.ChannelLookup
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
@@ -28,6 +30,12 @@ data class FavoriteChannelStatus(
     val isLive: Boolean,
     val liveViewerCount: Int,
     val liveTitle: String?,
+    /**
+     * The slug no longer resolves — the channel was renamed or the account is
+     * gone. Kept apart from "offline" because there is nothing to wait for
+     * and the entry can only be removed from here.
+     */
+    val isMissing: Boolean = false,
 )
 
 @HiltViewModel
@@ -66,6 +74,19 @@ class FavoritesViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
+    /**
+     * Drops a favourite from this screen, without going through its profile.
+     * For a channel that no longer exists this is the only way: its profile
+     * cannot be opened, so the button that normally unfavourites is out of
+     * reach.
+     */
+    fun removeFavorite(slug: String) {
+        viewModelScope.launch {
+            runCatching { favoritesRepository.remove(slug) }
+                .onFailure { Log.w("FavoritesViewModel", "Failed to remove $slug", it) }
+        }
+    }
+
     fun retry() {
         viewModelScope.launch { refresh(lastFavorites, lastSortOrder) }
     }
@@ -92,30 +113,33 @@ class FavoritesViewModel @Inject constructor(
         val statuses = coroutineScope {
             favorites.map { favorite ->
                 async {
-                    // Only the live half is asked for: the name and avatar on
-                    // screen come from the local snapshot anyway, so pulling
-                    // the whole channel document per favourite was paying for
-                    // a list of past broadcasts nobody here reads.
+                    // The whole channel payload, because the lightweight
+                    // livestream endpoint answers 401 to this app (measured
+                    // 2026-08-19) — asking it turned every favourite into a
+                    // failure and the screen into an error.
                     //
-                    // getLiveStatus is fail-soft (returns null on error) — a
-                    // channel we can't refresh still shows using its cached
+                    // getChannelDetail is fail-soft (returns null on error) —
+                    // a channel we can't refresh still shows using its cached
                     // snapshot, just as not-live, rather than disappearing.
-                    val live = channelsRepository.getLiveStatus(favorite.slug)
-                    live to FavoriteChannelStatus(
+                    val lookup = channelsRepository.lookupChannel(favorite.slug)
+                    val detail = (lookup as? ChannelLookup.Found)?.detail
+                    lookup to FavoriteChannelStatus(
                         slug = favorite.slug,
-                        username = favorite.username,
-                        avatarUrl = favorite.avatarUrl,
-                        isLive = live?.isLive ?: false,
-                        liveViewerCount = live?.viewerCount ?: 0,
-                        liveTitle = live?.title,
+                        username = detail?.username ?: favorite.username,
+                        avatarUrl = detail?.avatarUrl ?: favorite.avatarUrl,
+                        isLive = detail?.isLive ?: false,
+                        liveViewerCount = detail?.liveViewerCount ?: 0,
+                        liveTitle = detail?.liveTitle,
+                        isMissing = lookup is ChannelLookup.NotFound,
                     )
                 }
             }.awaitAll()
         }
-        // Every single channel failed to refresh (e.g. no network) — showing
+        // Every single channel was unreachable (e.g. no network) — showing
         // them all as "offline" would be a silently wrong result, not a
-        // fail-soft one. Surface it as a real error with retry instead.
-        if (statuses.all { (live, _) -> live == null }) {
+        // fail-soft one. Surface it as a real error with retry instead. A 404
+        // does not count: that is an answer, and the row says so.
+        if (statuses.all { (lookup, _) -> lookup is ChannelLookup.Unavailable }) {
             _state.value = UiState.Error("Favoriler yüklenemedi")
             return
         }

@@ -6,6 +6,17 @@ import kotlinx.coroutines.CancellationException
 
 private const val TAG = "UpdateRepository"
 
+/**
+ * What a check came back with. "Nothing to install" and "the check did not
+ * work" are different answers, and reporting the second as the first told
+ * users they were up to date when they were not (see #53).
+ */
+sealed interface UpdateCheck {
+    data class Available(val update: AvailableUpdate) : UpdateCheck
+    data object UpToDate : UpdateCheck
+    data object Failed : UpdateCheck
+}
+
 data class AvailableUpdate(
     val versionName: String,
     val releaseNotes: String?,
@@ -19,20 +30,19 @@ class UpdateRepository(
     val installedVersionName: String,
 ) {
     /**
-     * The newer release worth installing, or null when there is nothing to
-     * offer — already current, no APK attached, or the check failed.
-     *
      * Optional content per the fail-soft rule: a broken update check logs and
-     * disappears. It never puts an error in front of someone who opened the
-     * app to watch a stream.
+     * stays off screen on launch. It never puts an error in front of someone
+     * who opened the app to watch a stream — but it no longer claims the app
+     * is current either, because someone who asked by hand deserves the
+     * truth.
      */
-    suspend fun checkForUpdate(): AvailableUpdate? = try {
-        resolveUpdate()
+    suspend fun checkForUpdate(): UpdateCheck = try {
+        resolveUpdate()?.let(UpdateCheck::Available) ?: UpdateCheck.UpToDate
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "Update check failed", e)
-        null
+        UpdateCheck.Failed
     }
 
     private suspend fun resolveUpdate(): AvailableUpdate? {
