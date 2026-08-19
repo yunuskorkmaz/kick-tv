@@ -374,6 +374,18 @@ private fun LivePlayback(
                     }
                 },
             )
+            if (overlayVisible) {
+                // The controls used to sit on a gradient alone, and over a
+                // bright stream that read as part of the picture rather than
+                // something that had just opened. Dimming the whole frame is
+                // what every TV player does for the same reason: the state
+                // change has to be felt, not looked for.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = OVERLAY_SCRIM_ALPHA)),
+                )
+            }
             if (isBuffering || reconnectAttempt > 0) {
                 BufferingIndicator(Modifier.align(Alignment.Center))
             }
@@ -396,15 +408,22 @@ private fun LivePlayback(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .background(
+                            // Deeper and longer than before: the channel name
+                            // and the buttons have to hold against whatever
+                            // the stream happens to be showing.
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
+                                listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.75f),
+                                    Color.Black.copy(alpha = 0.95f),
+                                ),
                             ),
                         )
                         // Leave room for the chat panel so the toggle button
                         // (and the rest of this row) isn't drawn underneath it.
                         .padding(end = if (isChatVisible) CHAT_PANEL_WIDTH else 0.dp)
                         .padding(horizontal = 32.dp)
-                        .padding(top = 48.dp, bottom = 26.dp),
+                        .padding(top = 72.dp, bottom = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -612,6 +631,10 @@ private fun OverlayIconButton(
         }
     }
 }
+
+// Enough to separate the controls from the picture without hiding what is
+// being watched.
+private const val OVERLAY_SCRIM_ALPHA = 0.35f
 
 private val OVERLAY_BUTTON_SIZE = 46.dp
 private val OVERLAY_LABEL_HEIGHT = 16.dp
