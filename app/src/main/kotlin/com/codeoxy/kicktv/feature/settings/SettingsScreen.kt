@@ -122,6 +122,7 @@ fun SettingsScreen(
 private fun UpdateUiState.checkLabel(): String = when (this) {
     UpdateUiState.Checking -> "Denetleniyor..."
     UpdateUiState.UpToDate -> "Güncel"
+    UpdateUiState.CheckFailed -> "Denetlenemedi"
     is UpdateUiState.Available -> "Sürüm ${update.versionName} hazır"
     else -> "Güncellemeleri kontrol et"
 }

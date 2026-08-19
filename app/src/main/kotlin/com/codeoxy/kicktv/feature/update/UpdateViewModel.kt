@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.data.update.ApkInstaller
 import com.codeoxy.kicktv.data.update.AvailableUpdate
 import com.codeoxy.kicktv.data.update.InstallOutcome
+import com.codeoxy.kicktv.data.update.UpdateCheck
 import com.codeoxy.kicktv.data.update.UpdateRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,14 @@ sealed interface UpdateUiState {
 
     /** Only ever reached from a manual check — a silent launch check returns to [Idle]. */
     data object UpToDate : UpdateUiState
+
+    /**
+     * The check itself did not work — no network, or the endpoint refused us.
+     * Only ever reached from a manual check, same as [UpToDate]: reporting a
+     * failure as "you are up to date" is how an update that existed went
+     * unnoticed for a day.
+     */
+    data object CheckFailed : UpdateUiState
 
     data class Available(val update: AvailableUpdate) : UpdateUiState
     data class Downloading(val progress: Float) : UpdateUiState
@@ -88,11 +97,10 @@ class UpdateViewModel @Inject constructor(
         if (_state.value is UpdateUiState.Checking || _state.value is UpdateUiState.Downloading) return
         viewModelScope.launch {
             _state.value = UpdateUiState.Checking
-            val update = updateRepository.checkForUpdate()
-            _state.value = when {
-                update != null -> UpdateUiState.Available(update)
-                announceUpToDate -> UpdateUiState.UpToDate
-                else -> UpdateUiState.Idle
+            _state.value = when (val result = updateRepository.checkForUpdate()) {
+                is UpdateCheck.Available -> UpdateUiState.Available(result.update)
+                UpdateCheck.UpToDate -> if (announceUpToDate) UpdateUiState.UpToDate else UpdateUiState.Idle
+                UpdateCheck.Failed -> if (announceUpToDate) UpdateUiState.CheckFailed else UpdateUiState.Idle
             }
         }
     }
