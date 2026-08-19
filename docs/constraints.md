@@ -41,4 +41,10 @@ Bu dosyadaki her madde bağlayıcıdır. Not değil, kuraldır.
   listesini komple hataya çevirdi (#54). Canlı durum tek çalışan yerden,
   `api/v1/channels/{slug}` payload'ından okunur. Uçları tanımlı diye doğru
   sayma; canlı API'de doğrulanmamış bir uca geçme.
+- **Accent'in anlam taşıdığı yerde odak accent'le gösterilmez.** Oynatıcı
+  overlay'inde yeşil zaten canlı rozeti, kategori ve "açık olan seçenek"
+  demek; oraya bir de odak eklenince hangi öğenin odaklı olduğu okunmuyordu.
+  Kural: **odak = dolu beyaz zemin + koyu içerik**, accent yalnızca "açık"
+  anlamına gelir. Izgara kartlarında accent kenarlık kalır (orada accent
+  başka bir şey demiyor).
 

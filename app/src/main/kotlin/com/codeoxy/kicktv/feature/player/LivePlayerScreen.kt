@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -60,6 +62,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -423,9 +426,12 @@ private fun LivePlayback(
                                 disabledScale = 1f,
                                 focusedDisabledScale = 1f,
                             ),
+                            // White, not accent: focus has to be one thing and
+                            // one thing only here — accent already means live,
+                            // category, and switched-on elsewhere on this bar.
                             border = ClickableSurfaceDefaults.border(
                                 focusedBorder = Border(
-                                    border = BorderStroke(3.dp, KickColors.Accent),
+                                    border = BorderStroke(3.dp, KickColors.TextPrimary),
                                     shape = CircleShape,
                                 ),
                             ),
@@ -448,13 +454,19 @@ private fun LivePlayback(
                         }
                         // Tooltip-style hint so it's obvious the avatar is the
                         // way into the profile; lights up while focused.
-                        Text(
-                            "Profile git",
-                            color = if (avatarFocused) KickColors.Accent else KickColors.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = if (avatarFocused) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.padding(top = 5.dp),
-                        )
+                        Box(
+                            modifier = Modifier.padding(top = 5.dp).height(OVERLAY_LABEL_HEIGHT),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (avatarFocused) {
+                                Text(
+                                    "Profil",
+                                    color = KickColors.TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
                     Column(
                         modifier = Modifier.weight(1f),
@@ -497,19 +509,20 @@ private fun LivePlayback(
                     // Only offered while chat is on screen — switching the
                     // layout of a hidden panel would do nothing visible.
                     if (isChatVisible) {
-                        ChatModeButton(
-                            isTheatre = chatMode == ChatDisplayMode.THEATRE,
+                        val isTheatre = chatMode == ChatDisplayMode.THEATRE
+                        OverlayIconButton(
+                            icon = if (isTheatre) LayoutTheatreIcon else LayoutOverlayIcon,
+                            label = if (isTheatre) "Tiyatro" else "Üstte",
+                            isActive = isTheatre,
                             onClick = {
-                                chatMode = if (chatMode == ChatDisplayMode.THEATRE) {
-                                    ChatDisplayMode.OVERLAY
-                                } else {
-                                    ChatDisplayMode.THEATRE
-                                }
+                                chatMode = if (isTheatre) ChatDisplayMode.OVERLAY else ChatDisplayMode.THEATRE
                             },
                         )
                     }
-                    ChatToggleButton(
-                        isChatVisible = isChatVisible,
+                    OverlayIconButton(
+                        icon = ChatBubbleIcon,
+                        label = "Sohbet",
+                        isActive = isChatVisible,
                         onClick = { isChatVisible = !isChatVisible },
                     )
                 }
@@ -518,89 +531,87 @@ private fun LivePlayback(
     }
 }
 
+/**
+ * A round icon button for the player overlay.
+ *
+ * Focus and state are told apart on purpose. Everywhere else in this app the
+ * accent green means several things at once — live, category, active,
+ * focused — and on the overlay that made "what am I about to press" a guess.
+ * Here focus is the only thing that fills the button white, the way TV
+ * launchers signal it, and green is left to mean "this is switched on".
+ *
+ * The label appears only under the focused button: five words across the
+ * bottom of a stream is clutter, and the one word the viewer needs is the
+ * one they are pointing at.
+ */
 @Composable
-private fun ChatModeButton(isTheatre: Boolean, onClick: () -> Unit) {
+private fun OverlayIconButton(
+    icon: ImageVector,
+    label: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+) {
     val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
-            focusedContainerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
-            pressedContainerColor = if (isTheatre) KickColors.Accent else KickColors.SurfaceElevated,
-        ),
-        scale = ClickableSurfaceDefaults.scale(
-            scale = 1f,
-            focusedScale = 1f,
-            pressedScale = 1f,
-            disabledScale = 1f,
-            focusedDisabledScale = 1f,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            // Active state's container is already Accent — an Accent focus
-            // border on top of it would be invisible, so focus uses the
-            // opposite-contrast color and a thicker stroke there.
-            focusedBorder = Border(
-                border = BorderStroke(
-                    if (isTheatre) 3.dp else 2.dp,
-                    if (isTheatre) KickColors.TextPrimary else KickColors.Accent,
-                ),
-                shape = RoundedCornerShape(8.dp),
-            ),
-        ),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-        modifier = Modifier.pointerInput(Unit) { detectTapGestures { onClick() } },
+    val isFocused = interactionSource.collectIsFocusedAsState().value
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(
-            if (isTheatre) "Tiyatro" else "Üstte",
-            color = if (isTheatre) KickColors.AccentText else KickColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+        Surface(
+            onClick = onClick,
+            interactionSource = interactionSource,
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = Color.Black.copy(alpha = 0.55f),
+                focusedContainerColor = KickColors.TextPrimary,
+                pressedContainerColor = KickColors.TextPrimary,
+            ),
+            // No scale on focus — the fill is the signal, per the low-RAM
+            // performance constraint.
+            scale = ClickableSurfaceDefaults.scale(
+                scale = 1f,
+                focusedScale = 1f,
+                pressedScale = 1f,
+                disabledScale = 1f,
+                focusedDisabledScale = 1f,
+            ),
+            shape = ClickableSurfaceDefaults.shape(CircleShape),
+            modifier = Modifier.size(OVERLAY_BUTTON_SIZE),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // tv-material swallows touch; the tap handler on the
+                    // content keeps mouse clicks working on the emulator.
+                    .pointerInput(Unit) { detectTapGestures { onClick() } },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = when {
+                        isFocused -> KickColors.Background
+                        isActive -> KickColors.Accent
+                        else -> KickColors.TextPrimary
+                    },
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        // Height is held whether or not the label shows, so focusing a
+        // button does not shift the row it sits in.
+        Box(modifier = Modifier.height(OVERLAY_LABEL_HEIGHT), contentAlignment = Alignment.Center) {
+            if (isFocused) {
+                Text(
+                    label,
+                    color = KickColors.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 
-@Composable
-private fun ChatToggleButton(isChatVisible: Boolean, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
-            focusedContainerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
-            pressedContainerColor = if (isChatVisible) KickColors.Accent else KickColors.SurfaceElevated,
-        ),
-        scale = ClickableSurfaceDefaults.scale(
-            scale = 1f,
-            focusedScale = 1f,
-            pressedScale = 1f,
-            disabledScale = 1f,
-            focusedDisabledScale = 1f,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            // Active state's container is already Accent — an Accent focus
-            // border on top of it would be invisible, so focus uses the
-            // opposite-contrast color there instead.
-            focusedBorder = Border(
-                border = BorderStroke(
-                    if (isChatVisible) 3.dp else 2.dp,
-                    if (isChatVisible) KickColors.TextPrimary else KickColors.Accent,
-                ),
-                shape = RoundedCornerShape(8.dp),
-            ),
-        ),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-        modifier = Modifier.pointerInput(Unit) { detectTapGestures { onClick() } },
-    ) {
-        Text(
-            "Chat",
-            color = if (isChatVisible) KickColors.AccentText else KickColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        )
-    }
-}
-
+private val OVERLAY_BUTTON_SIZE = 46.dp
+private val OVERLAY_LABEL_HEIGHT = 16.dp
