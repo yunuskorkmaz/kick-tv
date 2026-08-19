@@ -14,7 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,8 @@ import androidx.paging.compose.itemKey
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.data.channels.LiveChannel
+import com.codeoxy.kicktv.core.ui.ConfirmDialog
 import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.AppendErrorRow
 import com.codeoxy.kicktv.core.ui.AppendLoadingRow
@@ -47,6 +51,11 @@ fun CategoryDetailScreen(
 
     val channels = viewModel.liveChannels.collectAsLazyPagingItems()
     val favoriteSlugs by viewModel.favoriteSlugs.collectAsState()
+
+    // Held down on a card. Asked rather than done, the same way dropping one
+    // from the favourites list is asked — a held button should never be
+    // enough to change what is saved.
+    var pendingFavorite by remember { mutableStateOf<LiveChannel?>(null) }
     val refreshState = channels.loadState.refresh
 
     val gridFocus = rememberGridFocus()
@@ -99,7 +108,7 @@ fun CategoryDetailScreen(
                                 LiveChannelCard(
                                     channel = channel,
                                     onClick = { onChannelClick(channel.slug) },
-                                    onLongClick = { viewModel.toggleFavorite(channel) },
+                                    onLongClick = { pendingFavorite = channel },
                                     isFavorite = channel.slug in favoriteSlugs,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -130,6 +139,20 @@ fun CategoryDetailScreen(
 
                 }
             }
+        }
+
+        pendingFavorite?.let { channel ->
+            val isFavorite = channel.slug in favoriteSlugs
+            ConfirmDialog(
+                title = channel.broadcasterName,
+                message = if (isFavorite) "Favorilerden çıkarılsın mı?" else "Favorilere eklensin mi?",
+                confirmLabel = if (isFavorite) "Favorilerden Çıkar" else "Favorilere Ekle",
+                onConfirm = {
+                    viewModel.toggleFavorite(channel)
+                    pendingFavorite = null
+                },
+                onDismiss = { pendingFavorite = null },
+            )
         }
     }
 }

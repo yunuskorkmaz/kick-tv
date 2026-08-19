@@ -38,6 +38,7 @@ import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.ConfirmDialog
 import com.codeoxy.kicktv.core.ui.GridFocusState
 import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.core.ui.UiState
@@ -104,87 +105,20 @@ fun FavoritesScreen(
         }
 
         pendingRemoval?.let { status ->
-            RemoveFavoriteDialog(
-                status = status,
+            ConfirmDialog(
+                title = status.username,
+                message = if (status.isMissing) {
+                    "Bu kanal artık bulunamıyor — adı değişmiş ya da hesabı kapanmış olabilir. Favorilerden çıkarılsın mı?"
+                } else {
+                    "Favorilerden çıkarılsın mı?"
+                },
+                confirmLabel = "Favorilerden Çıkar",
                 onConfirm = {
                     viewModel.removeFavorite(status.slug)
                     pendingRemoval = null
                 },
                 onDismiss = { pendingRemoval = null },
             )
-        }
-    }
-}
-
-/**
- * Asks before dropping a favourite. Reachable by holding the remote's select
- * button on any row — and by a plain press on a channel that no longer
- * exists, since there is nowhere else for that press to go.
- */
-@Composable
-private fun RemoveFavoriteDialog(
-    status: FavoriteChannelStatus,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val cancelFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(status.slug) {
-        runCatching { cancelFocusRequester.requestFocus() }
-    }
-    BackHandler { onDismiss() }
-
-    // Two things keep the press that opened this dialog from answering it.
-    //
-    // The button that takes focus is Vazgeç, not the one that deletes: the
-    // release of a long press lands on whatever is focused, and landing on
-    // "cancel" costs a second attempt while landing on "remove" costs the
-    // favourite. And for a moment after the dialog appears, select presses
-    // are ignored outright, so the usual case is not even a flicker.
-    var acceptsSelect by remember(status.slug) { mutableStateOf(false) }
-    LaunchedEffect(status.slug) {
-        delay(SELECT_GRACE_MS)
-        acceptsSelect = true
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.8f))
-            .onPreviewKeyEvent { event ->
-                // Arrows keep working throughout; only select is held back.
-                !acceptsSelect && event.key in SELECT_KEYS
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 520.dp)
-                .background(KickColors.SurfaceElevated, RoundedCornerShape(12.dp))
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                status.username,
-                color = KickColors.TextPrimary,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                if (status.isMissing) {
-                    "Bu kanal artık bulunamıyor — adı değişmiş ya da hesabı kapanmış olabilir. Favorilerden çıkarılsın mı?"
-                } else {
-                    "Favorilerden çıkarılsın mı?"
-                },
-                color = KickColors.TextSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvTextButton(
-                    text = "Vazgeç",
-                    onClick = onDismiss,
-                    modifier = Modifier.focusRequester(cancelFocusRequester),
-                )
-                TvTextButton(text = "Favorilerden Çıkar", onClick = onConfirm)
-            }
         }
     }
 }
@@ -257,9 +191,3 @@ private fun SectionHeader(text: String) {
         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
     )
 }
-
-private val SELECT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)
-
-// Long enough to outlast the release of the press that opened the dialog,
-// short enough that a deliberate answer never waits on it.
-private const val SELECT_GRACE_MS = 600L
