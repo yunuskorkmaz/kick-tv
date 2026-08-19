@@ -27,7 +27,17 @@ APK, asset'in API `url` alanından (`Accept: application/octet-stream`)
 `PackageInstaller` oturumuna doğrudan stream edilir. `browser_download_url`
 private repoda oturum çerezi ister; TV'de 404 olur.
 
-Token yoksa denetim 404'te fail-soft `null` döner; ekranda hata yok.
+Token yoksa denetim 404'te fail-soft döner; açılıştaki denetimde ekranda hata
+yok (elle denetimde "Denetlenemedi" der, bkz. #53).
+
+**Ölü token, hiç token olmamasından kötü (2026-08-19'da yaşandı).** Token'ın
+süresi dolunca GitHub isteği tümden reddediyor: repo public olsa bile 401
+dönüyor, anonim erişime düşmüyor (ölçüm: repo public iken token'sız 200, ölü
+token ile 401). Kurulu APK token'ı göndermeyi bırakamadığı için güncelleme
+zinciri koptu ve TV'ye elle kurulum gerekti. Bu yüzden istemci artık **401
+alınca isteği token'sız bir kez daha deniyor**: repo geçici olarak public
+yapılırsa kurulu sürüm kendini kurtarabiliyor, televizyona gitmek
+gerekmiyor.
 
 - **Karşılaştırma:** release tag'i ve kurulu `versionName` `major.minor.patch`
   olarak parse edilip sayısal karşılaştırılıyor (`AppVersion`). String
