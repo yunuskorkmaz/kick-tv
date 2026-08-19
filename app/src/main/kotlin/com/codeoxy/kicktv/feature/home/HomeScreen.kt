@@ -14,8 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
@@ -27,6 +25,7 @@ import com.codeoxy.kicktv.core.ui.AppendErrorRow
 import com.codeoxy.kicktv.core.ui.AppendLoadingRow
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.LoadingState
+import com.codeoxy.kicktv.core.ui.rememberGridFocus
 
 @Composable
 fun HomeScreen(
@@ -50,13 +49,11 @@ fun HomeScreen(
     // Keyed on the error flag too: with cached items a failed refresh keeps
     // itemCount > 0, so a successful retry must re-trigger the focus request
     // when ErrorState leaves composition.
-    val firstCardFocusRequester = remember { FocusRequester() }
+    val gridFocus = rememberGridFocus()
     val hasItems = channels.itemCount > 0
     val showsError = refreshState is LoadState.Error
     LaunchedEffect(hasItems, showsError) {
-        if (hasItems && !showsError) {
-            runCatching { firstCardFocusRequester.requestFocus() }
-        }
+        if (hasItems && !showsError) gridFocus.restore()
     }
 
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
@@ -95,10 +92,7 @@ fun HomeScreen(
                                 onClick = { onChannelClick(channel.slug) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (index == 0) Modifier.focusRequester(firstCardFocusRequester)
-                                        else Modifier,
-                                    ),
+                                    .then(gridFocus.itemModifier(index, channels.itemCount)),
                             )
                         }
                     }
