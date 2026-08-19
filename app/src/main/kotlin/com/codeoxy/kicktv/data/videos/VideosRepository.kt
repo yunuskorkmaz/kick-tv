@@ -25,24 +25,6 @@ class VideosRepository @Inject constructor(
     private val webApi: KickWebApi,
 ) {
     /**
-     * Returns null on failure — the "Geçmiş Yayınlar" (VOD) tab is optional
-     * profile content; per the design spec it's hidden when the
-     * undocumented endpoint breaks, same treatment as clips.
-     *
-     * Reads the channel payload's `previous_livestreams`: the standalone
-     * api/v2/channels/{channel}/videos/latest path 404s (verified live
-     * 2026-08-13), so this is the working source.
-     */
-    suspend fun getLatestVideos(channel: String): List<Video>? = try {
-        webApi.getChannel(channel).previous_livestreams.mapNotNull { it.toDomain() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w("VideosRepository", "Failed to load videos for $channel", e)
-        null
-    }
-
-    /**
      * Resolves a VOD's HLS master playlist. Returns null on failure so the
      * player screen can show a retry instead of crashing.
      */
@@ -63,7 +45,14 @@ class VideosRepository @Inject constructor(
     }
 }
 
-private fun PreviousLivestreamDto.toDomain(): Video? {
+/**
+ * Past broadcasts arrive inside the channel payload — the standalone
+ * api/v2/channels/{channel}/videos/latest path 404s (verified live
+ * 2026-08-13). The mapping is internal rather than private because
+ * [com.codeoxy.kicktv.data.channels.ChannelsRepository] owns that payload and
+ * maps this part of it, instead of the profile fetching the document twice.
+ */
+internal fun PreviousLivestreamDto.toVideo(): Video? {
     val uuid = video?.uuid ?: return null
     return Video(
         uuid = uuid,

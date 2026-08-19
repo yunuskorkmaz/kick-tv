@@ -11,8 +11,9 @@ import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.videos.Video
-import com.codeoxy.kicktv.data.videos.VideosRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -24,7 +25,6 @@ class ProfileViewModel @Inject constructor(
     private val repository: ChannelsRepository,
     private val favoritesRepository: FavoritesRepository,
     private val clipsRepository: ClipsRepository,
-    private val videosRepository: VideosRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState<ChannelDetail>>(UiState.Loading)
@@ -47,22 +47,52 @@ class ProfileViewModel @Inject constructor(
     private val _videos = MutableStateFlow<List<Video>?>(null)
     val videos: StateFlow<List<Video>?> = _videos
 
+    /**
+     * Profile screen load: one channel request (detail + past broadcasts come
+     * in the same payload) running alongside the clips request, rather than a
+     * chain of four sequential calls with the channel document fetched twice.
+     */
     fun load(slug: String) {
         viewModelScope.launch {
             _state.value = UiState.Loading
             _clips.value = null
             _videos.value = null
 
+            val (page, clipsPage) = coroutineScope {
+                val channel = async { repository.getChannelPage(slug) }
+                val clips = async { clipsRepository.getChannelClips(slug) }
+                channel.await() to clips.await()
+            }
+
+            _state.value = if (page != null) {
+                UiState.Success(page.detail)
+            } else {
+                UiState.Error("Kanal bilgisi yüklenemedi")
+            }
+
+            _isFavorite.value = favoritesRepository.favoriteSlugs.first().contains(slug)
+            _clips.value = clipsPage?.clips
+            // Stays null when the channel request failed, so the tab hides
+            // itself rather than claiming the channel has no past broadcasts.
+            _videos.value = page?.videos
+        }
+    }
+
+    /**
+     * Live player load: the player needs `playbackUrl` and the overlay's
+     * channel info, nothing else. Clips and past broadcasts are profile
+     * content, and fetching them here put two extra requests in front of the
+     * first video frame.
+     */
+    fun loadForPlayback(slug: String) {
+        viewModelScope.launch {
+            _state.value = UiState.Loading
             val detail = repository.getChannelDetail(slug)
             _state.value = if (detail != null) {
                 UiState.Success(detail)
             } else {
                 UiState.Error("Kanal bilgisi yüklenemedi")
             }
-
-            _isFavorite.value = favoritesRepository.favoriteSlugs.first().contains(slug)
-            _clips.value = clipsRepository.getChannelClips(slug)?.clips
-            _videos.value = videosRepository.getLatestVideos(slug)
         }
     }
 

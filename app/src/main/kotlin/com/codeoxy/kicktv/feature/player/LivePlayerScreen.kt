@@ -91,7 +91,7 @@ fun LivePlayerScreen(
     val chatMessages by playerViewModel.messages.collectAsState()
     val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
 
-    LaunchedEffect(slug) { viewModel.load(slug) }
+    LaunchedEffect(slug) { viewModel.loadForPlayback(slug) }
     // Keep the overlay's viewer count current while the stream plays.
     LaunchedEffect(slug) {
         while (true) {

@@ -4,6 +4,7 @@ import android.util.Log
 import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.LivestreamDto
+import com.codeoxy.kicktv.data.videos.toVideo
 import javax.inject.Inject
 
 class ChannelsRepository @Inject constructor(
@@ -27,6 +28,22 @@ class ChannelsRepository @Inject constructor(
         webApi.getChannel(slug).toDomain()
     } catch (e: Exception) {
         Log.w("ChannelsRepository", "Failed to load channel detail for $slug", e)
+        null
+    }
+
+    /**
+     * Detail plus past broadcasts from a single request. Both live in the same
+     * payload, so the profile screen must not ask for them one at a time —
+     * that fetched the whole channel document twice per open.
+     */
+    suspend fun getChannelPage(slug: String): ChannelPage? = try {
+        val dto = webApi.getChannel(slug)
+        ChannelPage(
+            detail = dto.toDomain(),
+            videos = dto.previous_livestreams.mapNotNull { it.toVideo() },
+        )
+    } catch (e: Exception) {
+        Log.w("ChannelsRepository", "Failed to load channel page for $slug", e)
         null
     }
 }
