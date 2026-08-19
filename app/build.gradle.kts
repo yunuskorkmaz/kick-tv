@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.hilt)
     alias(libs.plugins.baselineprofile)
-    kotlin("kapt")
+    alias(libs.plugins.ksp)
 }
 
 // The release tag is the single source of truth for the version, and
@@ -81,6 +81,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (canSignRelease) {
                 signingConfig = signingConfigs.getByName("release")
@@ -146,7 +147,7 @@ dependencies {
 
     implementation(libs.hilt.android)
     implementation(libs.hilt.navigation.compose)
-    kapt(libs.hilt.compiler)
+    ksp(libs.hilt.compiler)
 
     // Applies the baseline profile compiled into the APK on first run.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
