@@ -1,7 +1,10 @@
 package com.codeoxy.kicktv.di
 
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.codeoxy.kicktv.BuildConfig
 import com.codeoxy.kicktv.network.GitHubApi
+import com.codeoxy.kicktv.network.buildKickCdnHttpClient
 import com.codeoxy.kicktv.network.KickWebApi
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import dagger.Module
@@ -14,7 +17,13 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+/** The CDN client — see [buildKickCdnHttpClient]; not the one Kick's web API uses. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class KickCdnClient
 
 private const val WEB_BASE_URL = "https://kick.com/"
 private const val GITHUB_API_BASE_URL = "https://api.github.com/"
@@ -44,6 +53,24 @@ object NetworkModule {
                 }
             }
             .build()
+
+    // One instance for images and video alike: same hosts, same hotlink
+    // headers, same tolerance for a stale OCSP staple, one connection pool.
+    @Provides
+    @Singleton
+    @KickCdnClient
+    fun provideKickCdnHttpClient(): OkHttpClient = buildKickCdnHttpClient()
+
+    /**
+     * What Media3 fetches playlists and segments through. Without it the
+     * player uses its own HTTP stack, which fails the CDN's certificate on a
+     * box whose clock has drifted — pictures load, video never starts.
+     */
+    @Provides
+    @Singleton
+    fun provideMediaHttpDataSourceFactory(
+        @KickCdnClient client: OkHttpClient,
+    ): HttpDataSource.Factory = OkHttpDataSource.Factory(client)
 
     // coerceInputValues: undocumented endpoints may send explicit nulls for
     // fields we model as non-null-with-default — coerce instead of throwing.

@@ -1,5 +1,6 @@
 package com.codeoxy.kicktv.data.categories
 
+import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.BannerImageDto
 import com.codeoxy.kicktv.network.dto.CategoryDto
@@ -8,6 +9,7 @@ import com.codeoxy.kicktv.network.dto.LivestreamDto
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
 import com.codeoxy.kicktv.network.dto.SubcategoryDto
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -19,7 +21,10 @@ import java.io.IOException
 class CategoriesRepositoryTest {
 
     private val webApi = mockk<KickWebApi>()
-    private val repo = CategoriesRepository(webApi)
+
+    // The real repository, not a mock: the category list is the featured feed
+    // filtered, so what it does with the feed is part of what is under test.
+    private val repo = CategoriesRepository(webApi, ChannelsRepository(webApi))
 
     @Test
     fun `maps subcategory DTOs and drops entries without a slug`() = runTest {
@@ -119,5 +124,27 @@ class CategoriesRepositoryTest {
 
         assertEquals(emptyList<String>(), page.channels.map { it.slug })
         assertEquals(true, page.hasNextPage)
+    }
+
+    @Test
+    fun `a category reads the feed page the home grid already fetched`() = runTest {
+        coEvery { webApi.getFeaturedLivestreams(page = 1) } returns FeaturedLivestreamsResponse(
+            current_page = 1,
+            data = listOf(
+                LivestreamDto(
+                    slug = "elraenn",
+                    session_title = "Ranked climb",
+                    categories = listOf(CategoryDto(name = "Just Chatting", slug = "just-chatting")),
+                ),
+            ),
+        )
+        val channels = ChannelsRepository(webApi, nowMs = { 0L })
+        val categories = CategoriesRepository(webApi, channels)
+
+        channels.getFeaturedLivestreams(page = 1)
+        val category = categories.getCategoryLivestreams(slug = "just-chatting", page = 1)
+
+        assertEquals(listOf("elraenn"), category.channels.map { it.slug })
+        coVerify(exactly = 1) { webApi.getFeaturedLivestreams(page = 1) }
     }
 }

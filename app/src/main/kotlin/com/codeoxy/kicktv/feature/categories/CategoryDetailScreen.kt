@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
@@ -14,8 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
@@ -25,7 +24,11 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.EmptyState
+import com.codeoxy.kicktv.core.ui.AppendErrorRow
+import com.codeoxy.kicktv.core.ui.AppendLoadingRow
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.LoadingState
+import com.codeoxy.kicktv.core.ui.rememberGridFocus
 import com.codeoxy.kicktv.feature.home.LiveChannelCard
 import com.codeoxy.kicktv.feature.home.LiveChannelGridCells
 
@@ -43,13 +46,11 @@ fun CategoryDetailScreen(
     val channels = viewModel.liveChannels.collectAsLazyPagingItems()
     val refreshState = channels.loadState.refresh
 
-    val firstCardFocusRequester = remember { FocusRequester() }
+    val gridFocus = rememberGridFocus()
     val hasItems = channels.itemCount > 0
     val showsError = refreshState is LoadState.Error
     LaunchedEffect(hasItems, showsError) {
-        if (hasItems && !showsError) {
-            runCatching { firstCardFocusRequester.requestFocus() }
-        }
+        if (hasItems && !showsError) gridFocus.restore()
     }
 
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
@@ -58,6 +59,12 @@ fun CategoryDetailScreen(
                 ErrorState(
                     message = "Yayınlar yüklenemedi",
                     onRetry = { channels.retry() },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            refreshState is LoadState.Loading && channels.itemCount == 0 -> {
+                LoadingState(
+                    "Yayınlar yükleniyor",
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
@@ -91,14 +98,31 @@ fun CategoryDetailScreen(
                                     onClick = { onChannelClick(channel.slug) },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .then(
-                                            if (index == 0) Modifier.focusRequester(firstCardFocusRequester)
-                                            else Modifier,
-                                        ),
+                                        .then(gridFocus.itemModifier(index, channels.itemCount)),
                                 )
                             }
                         }
+
+                        // The next page's state, as a row at the end of the
+                        // grid. Without it a failed append just stops the grid
+                        // growing with nothing said and no way to ask again.
+                        when (channels.loadState.append) {
+                            is LoadState.Loading -> item(
+                                key = "append_loading",
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) {
+                                AppendLoadingRow()
+                            }
+                            is LoadState.Error -> item(
+                                key = "append_error",
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) {
+                                AppendErrorRow(onRetry = { channels.retry() })
+                            }
+                            else -> Unit
+                        }
                     }
+
                 }
             }
         }

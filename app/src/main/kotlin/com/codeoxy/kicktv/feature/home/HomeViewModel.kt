@@ -21,4 +21,13 @@ class HomeViewModel @Inject constructor(
         config = PagingConfig(pageSize = 20, enablePlaceholders = false),
         pagingSourceFactory = { LiveChannelsPagingSource(repository) },
     ).flow.cachedIn(viewModelScope)
+
+    /**
+     * Called before the grid reloads on an explicit refresh: the cached feed
+     * pages would otherwise answer the reload and the user would see exactly
+     * what was already on screen.
+     */
+    suspend fun dropCachedPages() {
+        repository.dropFeaturedCache()
+    }
 }

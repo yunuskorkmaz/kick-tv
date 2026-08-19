@@ -23,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,7 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
@@ -62,7 +63,9 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
+import com.codeoxy.kicktv.core.ui.BufferingIndicator
 import com.codeoxy.kicktv.core.ui.KeepScreenOn
 import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.core.ui.UiState
@@ -74,6 +77,11 @@ import kotlinx.coroutines.delay
 
 private const val OVERLAY_HIDE_DELAY_MS = 5_000L
 private const val VIEWER_POLL_INTERVAL_MS = 30_000L
+
+// A live stream drops for reasons that pass on their own — a wobbling
+// connection, a CDN edge changing under us. Two quiet attempts before the
+// user is asked to do anything; past that it is not a blip any more.
+private val RECONNECT_DELAYS_MS = longArrayOf(1_000L, 4_000L)
 
 @Composable
 fun LivePlayerScreen(
@@ -90,8 +98,9 @@ fun LivePlayerScreen(
     val chatDisplayMode by playerViewModel.chatDisplayModeDefault.collectAsState()
     val chatMessages by playerViewModel.messages.collectAsState()
     val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
+    val chatAvailable by playerViewModel.chatAvailable.collectAsState()
 
-    LaunchedEffect(slug) { viewModel.load(slug) }
+    LaunchedEffect(slug) { viewModel.loadForPlayback(slug) }
     // Keep the overlay's viewer count current while the stream plays.
     LaunchedEffect(slug) {
         while (true) {
@@ -125,11 +134,13 @@ fun LivePlayerScreen(
                     // panel closed rather than flashing it open then shut.
                     LivePlayback(
                         detail = detail,
+                        httpDataSourceFactory = playerViewModel.httpDataSourceFactory,
                         viewerCount = polledViewerCount ?: detail.liveViewerCount,
                         chatEnabledByDefault = chatEnabledByDefault ?: false,
                         chatDisplayModeDefault = chatDisplayMode ?: ChatDisplayMode.OVERLAY,
                         chatMessages = chatMessages,
                         emoteUrlsByName = emoteUrlsByName,
+                        chatAvailable = chatAvailable,
                         onOpenProfile = onOpenProfile,
                     )
                 } else {
@@ -147,17 +158,28 @@ fun LivePlayerScreen(
 @Composable
 private fun LivePlayback(
     detail: ChannelDetail,
+    httpDataSourceFactory: HttpDataSource.Factory,
     viewerCount: Int,
     chatEnabledByDefault: Boolean,
     chatDisplayModeDefault: ChatDisplayMode,
     chatMessages: List<ChatMessage>,
     emoteUrlsByName: Map<String, String>,
+    chatAvailable: Boolean?,
     onOpenProfile: () -> Unit,
 ) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(false) }
+    // Bumped by every press while the overlay is up, so the hide timer starts
+    // over. Without it the overlay walks out from under the user halfway to
+    // the chat button.
+    var overlayInteraction by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(false) }
+    // 0 while playback is healthy; otherwise which automatic attempt is in
+    // flight. Reset once playback comes back, so a stream that drops again
+    // an hour later still gets its own attempts.
+    var reconnectAttempt by remember { mutableIntStateOf(0) }
     // Integration point for the chat overlay task: state + a place on
     // screen. No Pusher connection or message list yet — this is UI
     // scaffolding only, filled in when chat lands.
@@ -168,12 +190,7 @@ private fun LivePlayback(
     val isTheatre = isChatVisible && chatMode == ChatDisplayMode.THEATRE
 
     val player = remember {
-        // No minimum video size: flooring ABR at 720p stopped the emulator
-        // from redrawing Kick's tiny renditions at the right scale, but on a
-        // real TV box it takes away the player's only way to cope with a slow
-        // network or a struggling decoder — it rebuffers and drops frames
-        // instead of stepping down. A real quality picker is Phase 2.
-        ExoPlayer.Builder(context).build().apply {
+        buildKickPlayer(context, httpDataSourceFactory).apply {
             setMediaItem(MediaItem.fromUri(detail.playbackUrl!!))
             prepare()
             playWhenReady = true
@@ -183,15 +200,36 @@ private fun LivePlayback(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                hasError = true
+                if (reconnectAttempt < RECONNECT_DELAYS_MS.size) {
+                    reconnectAttempt++
+                } else {
+                    hasError = true
+                }
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
+
+            // A stalled stream is otherwise indistinguishable from a frozen
+            // app: the picture stops and nothing on screen says why.
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) reconnectAttempt = 0
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+
+    // Quiet reconnect. Chat already does this; the video had nothing but a
+    // button, which is a lot to ask for a two-second network hiccup.
+    LaunchedEffect(reconnectAttempt) {
+        if (reconnectAttempt in 1..RECONNECT_DELAYS_MS.size) {
+            delay(RECONNECT_DELAYS_MS[reconnectAttempt - 1])
+            player.prepare()
+            player.play()
+        }
     }
 
     // A TV screensaver would otherwise cut in mid-stream: playback isn't
@@ -217,7 +255,7 @@ private fun LivePlayback(
 
     // Overlay: any key summons it, 5s of quiet dismisses it, Back closes it
     // before it ever exits the screen.
-    LaunchedEffect(overlayVisible) {
+    LaunchedEffect(overlayVisible, overlayInteraction) {
         if (overlayVisible) {
             delay(OVERLAY_HIDE_DELAY_MS)
             overlayVisible = false
@@ -259,10 +297,19 @@ private fun LivePlayback(
                     Key.DirectionLeft, Key.DirectionRight,
                     Key.DirectionCenter, Key.Enter,
                 )
-                if (!overlayVisible && !hasError && summons && event.type == KeyEventType.KeyDown) {
-                    overlayVisible = true
-                    true
+                if (event.type != KeyEventType.KeyDown || hasError) {
+                    false
+                } else if (!overlayVisible) {
+                    if (summons) {
+                        overlayVisible = true
+                        true
+                    } else {
+                        false
+                    }
                 } else {
+                    // Overlay already up: the press belongs to whatever has
+                    // focus, it just also keeps the overlay alive.
+                    overlayInteraction++
                     false
                 }
             }
@@ -284,6 +331,8 @@ private fun LivePlayback(
                     text = "Yeniden Dene",
                     onClick = {
                         hasError = false
+                        // A press by hand earns a fresh set of quiet attempts.
+                        reconnectAttempt = 0
                         player.prepare()
                         player.play()
                     },
@@ -312,6 +361,9 @@ private fun LivePlayback(
                     }
                 },
             )
+            if (isBuffering || reconnectAttempt > 0) {
+                BufferingIndicator(Modifier.align(Alignment.Center))
+            }
             // Composed before the overlay Row so the chat panel's own
             // Surface sits behind it in z-order — the overlay (and its chat
             // toggle button) must stay on top and reachable, not hidden
@@ -320,6 +372,7 @@ private fun LivePlayback(
                 isVisible = isChatVisible,
                 messages = chatMessages,
                 emoteUrlsByName = emoteUrlsByName,
+                isChatAvailable = chatAvailable,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
             if (overlayVisible) {

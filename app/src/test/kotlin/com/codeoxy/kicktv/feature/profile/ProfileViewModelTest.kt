@@ -3,6 +3,7 @@ package com.codeoxy.kicktv.feature.profile
 import app.cash.turbine.test
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.channels.ChannelDetail
+import com.codeoxy.kicktv.data.channels.ChannelPage
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.clips.Clip
 import com.codeoxy.kicktv.data.clips.ClipsPage
@@ -10,7 +11,6 @@ import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.videos.Video
-import com.codeoxy.kicktv.data.videos.VideosRepository
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -37,16 +37,14 @@ class ProfileViewModelTest {
     private val channelsRepository = mockk<ChannelsRepository>()
     private val favoritesRepository = mockk<FavoritesRepository>()
     private val clipsRepository = mockk<ClipsRepository>()
-    private val videosRepository = mockk<VideosRepository>()
 
-    private fun viewModel() = ProfileViewModel(channelsRepository, favoritesRepository, clipsRepository, videosRepository)
+    private fun viewModel() = ProfileViewModel(channelsRepository, favoritesRepository, clipsRepository)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { favoritesRepository.favoriteSlugs } returns flowOf(emptySet())
         coEvery { clipsRepository.getChannelClips("elraenn") } returns null
-        coEvery { videosRepository.getLatestVideos("elraenn") } returns null
     }
 
     @After
@@ -60,9 +58,11 @@ class ProfileViewModelTest {
         liveTitle = "Ranked climb", playbackUrl = "https://stream/playlist.m3u8",
     )
 
+    private fun page(videos: List<Video> = emptyList()) = ChannelPage(detail = detail, videos = videos)
+
     @Test
     fun `load emits Loading then Success when repository returns data`() = runTest {
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns detail
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns page()
 
         val viewModel = viewModel()
 
@@ -77,10 +77,9 @@ class ProfileViewModelTest {
 
     @Test
     fun `load emits Error when repository returns null`() = runTest {
-        coEvery { channelsRepository.getChannelDetail("missing") } returns null
+        coEvery { channelsRepository.getChannelPage("missing") } returns null
         every { favoritesRepository.favoriteSlugs } returns flowOf(emptySet())
         coEvery { clipsRepository.getChannelClips("missing") } returns null
-        coEvery { videosRepository.getLatestVideos("missing") } returns null
 
         val viewModel = viewModel()
 
@@ -94,7 +93,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `load reflects whether the channel is already a favorite`() = runTest {
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns detail
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns page()
         every { favoritesRepository.favoriteSlugs } returns flowOf(setOf("elraenn", "sofia"))
 
         val viewModel = viewModel()
@@ -105,7 +104,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `toggleFavorite flips local state and persists through the repository`() = runTest {
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns detail
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns page()
         coEvery { favoritesRepository.toggle(any()) } just Runs
 
         val viewModel = viewModel()
@@ -119,8 +118,8 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `load leaves clips and videos null when both endpoints fail (tabs stay hidden)`() = runTest {
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns detail
+    fun `load leaves clips and videos null when the channel and clips requests fail (tabs stay hidden)`() = runTest {
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns null
 
         val viewModel = viewModel()
         viewModel.load("elraenn")
@@ -131,11 +130,10 @@ class ProfileViewModelTest {
 
     @Test
     fun `load surfaces clips and videos when the endpoints succeed`() = runTest {
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns detail
         val clip = Clip(id = "c1", title = "Ace round", thumbnailUrl = null, videoUrl = "https://clip.mp4", durationSeconds = 30, viewCount = 10)
         val video = Video(uuid = "v1", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600, views = 500)
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns page(videos = listOf(video))
         coEvery { clipsRepository.getChannelClips("elraenn") } returns ClipsPage(clips = listOf(clip), nextCursor = null)
-        coEvery { videosRepository.getLatestVideos("elraenn") } returns listOf(video)
 
         val viewModel = viewModel()
         viewModel.load("elraenn")
@@ -145,8 +143,30 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `toggleFavorite does not crash when the DataStore write fails`() = runTest {
+    fun `load asks for the channel payload once, videos ride along with it`() = runTest {
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns page()
+
+        viewModel().load("elraenn")
+
+        coVerify(exactly = 1) { channelsRepository.getChannelPage("elraenn") }
+        coVerify(exactly = 0) { channelsRepository.getChannelDetail(any()) }
+    }
+
+    @Test
+    fun `loadForPlayback fetches only the channel detail, no clips or past broadcasts`() = runTest {
         coEvery { channelsRepository.getChannelDetail("elraenn") } returns detail
+
+        val viewModel = viewModel()
+        viewModel.loadForPlayback("elraenn")
+
+        assertEquals(UiState.Success(detail), viewModel.state.value)
+        coVerify(exactly = 0) { channelsRepository.getChannelPage(any()) }
+        coVerify(exactly = 0) { clipsRepository.getChannelClips(any()) }
+    }
+
+    @Test
+    fun `toggleFavorite does not crash when the DataStore write fails`() = runTest {
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns page()
         coEvery { favoritesRepository.toggle(any()) } throws java.io.IOException("disk full")
 
         val viewModel = viewModel()

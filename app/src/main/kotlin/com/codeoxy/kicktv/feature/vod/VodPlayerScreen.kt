@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,12 +46,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
+import com.codeoxy.kicktv.core.ui.BufferingIndicator
 import com.codeoxy.kicktv.core.ui.KeepScreenOn
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.videos.VideoSource
@@ -58,6 +61,7 @@ import kotlinx.coroutines.delay
 
 private const val OVERLAY_HIDE_DELAY_MS = 4_000L
 private const val PROGRESS_TICK_MS = 500L
+private const val POSITION_SAVE_INTERVAL_MS = 5_000L
 
 @Composable
 fun VodPlayerScreen(
@@ -65,6 +69,7 @@ fun VodPlayerScreen(
     viewModel: VodPlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val resumePositionMs by viewModel.resumePositionMs.collectAsState()
 
     LaunchedEffect(uuid) { viewModel.load(uuid) }
 
@@ -80,17 +85,37 @@ fun VodPlayerScreen(
                 onRetry = { viewModel.load(uuid) },
                 modifier = Modifier.align(Alignment.Center),
             )
-            is UiState.Success -> VodPlayback(source = current.data)
+            is UiState.Success -> VodPlayback(
+                source = current.data,
+                uuid = uuid,
+                httpDataSourceFactory = viewModel.httpDataSourceFactory,
+                resumePositionMs = resumePositionMs,
+                onProgress = { positionMs, durationMs ->
+                    viewModel.rememberPosition(uuid, positionMs, durationMs)
+                },
+                onFinished = { viewModel.forgetPosition(uuid) },
+            )
         }
     }
 }
 
 @Composable
-private fun VodPlayback(source: VideoSource) {
+private fun VodPlayback(
+    source: VideoSource,
+    uuid: String,
+    httpDataSourceFactory: HttpDataSource.Factory,
+    resumePositionMs: Long,
+    onProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    onFinished: () -> Unit,
+) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(true) }
+    // Bumped by every press while the controls are up, so the hide timer
+    // starts over rather than running out mid-use.
+    var overlayInteraction by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isBuffering by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     // Shown briefly next to the scrubber so the accelerating step is
@@ -98,8 +123,12 @@ private fun VodPlayback(source: VideoSource) {
     var lastSeekLabel by remember { mutableStateOf<String?>(null) }
 
     val player = remember(source.hlsUrl) {
-        ExoPlayer.Builder(context).build().apply {
+        buildKickPlayer(context, httpDataSourceFactory).apply {
             setMediaItem(MediaItem.fromUri(source.hlsUrl))
+            // Read once, at build time: a recording opened part-way through
+            // carries on from there instead of restarting a three-hour
+            // broadcast at zero.
+            if (resumePositionMs > 0L) seekTo(resumePositionMs)
             prepare()
             playWhenReady = true
         }
@@ -118,6 +147,14 @@ private fun VodPlayback(source: VideoSource) {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
+
+            // A stalled stream is otherwise indistinguishable from a frozen
+            // app: the picture stops and nothing on screen says why.
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                // Watched to the end: the next visit starts at the beginning.
+                if (playbackState == Player.STATE_ENDED) onFinished()
+            }
         }
         player.addListener(listener)
         // Keyed on `player`, not Unit: a new source would build a new player,
@@ -133,6 +170,18 @@ private fun VodPlayback(source: VideoSource) {
     // input, so nothing else keeps the display awake.
     KeepScreenOn(enabled = isPlaying && !hasError)
 
+    // Saved as it plays rather than on the way out: the screen's ViewModel
+    // scope is cancelled when it closes, so a save started there may never
+    // run. Every few seconds is close enough to where the viewer stopped.
+    LaunchedEffect(player, uuid) {
+        while (true) {
+            delay(POSITION_SAVE_INTERVAL_MS)
+            if (player.isPlaying) {
+                onProgress(player.currentPosition, player.duration)
+            }
+        }
+    }
+
     // Poll rather than listen: Media3 has no per-frame position callback,
     // and twice a second is enough for a scrubber. Only runs while the
     // overlay is up — nothing reads the position otherwise.
@@ -144,7 +193,7 @@ private fun VodPlayback(source: VideoSource) {
         }
     }
 
-    LaunchedEffect(overlayVisible, isPlaying) {
+    LaunchedEffect(overlayVisible, isPlaying, overlayInteraction) {
         // Keep the controls up while paused — that's when the user is most
         // likely reading them.
         if (overlayVisible && isPlaying) {
@@ -189,11 +238,13 @@ private fun VodPlayback(source: VideoSource) {
                     Key.DirectionRight -> {
                         lastSeekLabel = player.seekBy(progressiveSeek, direction = 1)
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     Key.DirectionLeft -> {
                         lastSeekLabel = player.seekBy(progressiveSeek, direction = -1)
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
@@ -202,10 +253,12 @@ private fun VodPlayback(source: VideoSource) {
                         // arrow starts back at the smallest step.
                         progressiveSeek.reset()
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     Key.DirectionUp, Key.DirectionDown -> {
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     else -> false
@@ -240,6 +293,9 @@ private fun VodPlayback(source: VideoSource) {
                     }
                 },
             )
+            if (isBuffering) {
+                BufferingIndicator(Modifier.align(Alignment.Center))
+            }
             if (overlayVisible) {
                 VodControlsOverlay(
                     title = source.title,

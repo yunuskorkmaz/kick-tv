@@ -1,14 +1,16 @@
 package com.codeoxy.kicktv.navigation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -41,35 +43,17 @@ fun KickNavHost() {
     // HomeScreen treats each bump as a refresh request.
     var homeRefreshTick by remember { mutableIntStateOf(0) }
 
-    Row(Modifier.fillMaxSize().background(KickColors.Background)) {
-        if (!isPlayerRoute) {
-            NavRail(currentRoute = currentRoute) { destination ->
-                if (destination.route == currentRoute) {
-                    // Re-selecting the tab you are on doubles as refresh.
-                    if (destination == Destination.Home) homeRefreshTick++
-                } else {
-                    // If the target is already somewhere below us (Home always
-                    // is, being the start destination), pop back to it — the
-                    // singleTop navigate pattern silently no-ops in that case
-                    // and the click appears dead.
-                    val poppedBack = navController.popBackStack(destination.route, inclusive = false)
-                    if (!poppedBack) {
-                        navController.navigate(destination.route) {
-                            popUpTo(navController.graph.startDestinationId)
-                            launchSingleTop = true
-                            // Deliberately not restoreState: a saved stack comes
-                            // back at whatever screen the tab was left on, so
-                            // Kategoriler would reopen a category's detail
-                            // instead of the category list. Pressing a rail item
-                            // means "take me to this section", so it lands on the
-                            // section's root. Back still walks detail → list
-                            // inside the tab.
-                        }
-                    }
-                }
-            }
-        }
-        NavHost(navController = navController, startDestination = Destination.Home.route, modifier = Modifier.fillMaxSize()) {
+    // The rail is drawn over the content rather than beside it, so the content
+    // area keeps the same width whether the rail is collapsed or expanded —
+    // see NavRailCollapsedWidth.
+    Box(Modifier.fillMaxSize().background(KickColors.Background)) {
+        NavHost(
+            navController = navController,
+            startDestination = Destination.Home.route,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = if (isPlayerRoute) 0.dp else NavRailCollapsedWidth),
+        ) {
             composable(Destination.Home.route) {
                 // Everything on Home is live, so a click goes straight into the
                 // stream; the profile is reachable from the player's overlay.
@@ -173,6 +157,34 @@ fun KickNavHost() {
                         }
                     },
                 )
+            }
+        }
+
+        if (!isPlayerRoute) {
+            NavRail(currentRoute = currentRoute) { destination ->
+                if (destination.route == currentRoute) {
+                    // Re-selecting the tab you are on doubles as refresh.
+                    if (destination == Destination.Home) homeRefreshTick++
+                } else {
+                    // If the target is already somewhere below us (Home always
+                    // is, being the start destination), pop back to it — the
+                    // singleTop navigate pattern silently no-ops in that case
+                    // and the click appears dead.
+                    val poppedBack = navController.popBackStack(destination.route, inclusive = false)
+                    if (!poppedBack) {
+                        navController.navigate(destination.route) {
+                            popUpTo(navController.graph.startDestinationId)
+                            launchSingleTop = true
+                            // Deliberately not restoreState: a saved stack comes
+                            // back at whatever screen the tab was left on, so
+                            // Kategoriler would reopen a category's detail
+                            // instead of the category list. Pressing a rail item
+                            // means "take me to this section", so it lands on the
+                            // section's root. Back still walks detail → list
+                            // inside the tab.
+                        }
+                    }
+                }
             }
         }
     }

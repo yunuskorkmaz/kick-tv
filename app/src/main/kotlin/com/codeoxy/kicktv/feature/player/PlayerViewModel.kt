@@ -1,6 +1,7 @@
 package com.codeoxy.kicktv.feature.player
 
 import androidx.lifecycle.ViewModel
+import androidx.media3.datasource.HttpDataSource
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.data.chat.ChatMessage
 import com.codeoxy.kicktv.data.chat.ChatRepository
@@ -19,9 +20,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// Trimmed so a long session can't grow the list without bound on a low-RAM
-// TV box; the overlay only ever shows the newest handful anyway.
-private const val MAX_CHAT_MESSAGES = 150
+// The panel shows around twenty lines, and every publish copies the whole
+// window. A window many times the visible height buys nothing but copying:
+// this is a live chat, not a transcript to scroll back through.
+private const val MAX_CHAT_MESSAGES = 60
 
 // A busy channel produces messages faster than the screen redraws, and every
 // publish costs a copy of the whole window plus a recomposition of the panel —
@@ -33,6 +35,9 @@ private const val CHAT_PUBLISH_INTERVAL_MS = 250L
 class PlayerViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     private val chatRepository: ChatRepository,
+    // Handed to the player so video goes through the same CDN client as
+    // everything else — see buildKickPlayer.
+    val httpDataSourceFactory: HttpDataSource.Factory,
 ) : ViewModel() {
 
     // Chat overlay defaults to whatever the user set in Ayarlar; null while
@@ -54,6 +59,15 @@ class PlayerViewModel @Inject constructor(
     private val _emoteUrlsByName = MutableStateFlow<Map<String, String>>(emptyMap())
     val emoteUrlsByName: StateFlow<Map<String, String>> = _emoteUrlsByName
 
+    /**
+     * Whether this channel has a chat at all — null while we are still
+     * finding out. A channel with chat switched off has no chatroom id, and
+     * without this the panel sat on "connecting..." forever, which reads as a
+     * broken connection rather than a closed chat.
+     */
+    private val _chatAvailable = MutableStateFlow<Boolean?>(null)
+    val chatAvailable: StateFlow<Boolean?> = _chatAvailable
+
     private var chatJob: Job? = null
     private var connectedSlug: String? = null
 
@@ -69,9 +83,14 @@ class PlayerViewModel @Inject constructor(
         connectedSlug = slug
         chatJob = viewModelScope.launch {
             _emoteUrlsByName.value = chatRepository.getEmotes(slug)
-            // No chatroom id means chat is unavailable for this channel —
-            // the overlay just stays empty rather than erroring.
-            val chatroomId = chatRepository.getChatroomId(slug) ?: return@launch
+            // No chatroom id means chat is unavailable for this channel — the
+            // panel says so and stays empty rather than erroring.
+            val chatroomId = chatRepository.getChatroomId(slug)
+            if (chatroomId == null) {
+                _chatAvailable.value = false
+                return@launch
+            }
+            _chatAvailable.value = true
 
             // Both coroutines below are children of this one and so share its
             // main-thread dispatcher; the window needs no synchronisation.
@@ -102,6 +121,7 @@ class PlayerViewModel @Inject constructor(
         chatJob = null
         connectedSlug = null
         _messages.value = emptyList()
+        _chatAvailable.value = null
     }
 
     override fun onCleared() {

@@ -7,6 +7,7 @@ import com.codeoxy.kicktv.data.settings.Settings
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import io.mockk.coEvery
 import io.mockk.every
+import androidx.media3.datasource.HttpDataSource
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,6 +28,10 @@ import org.junit.Test
 class PlayerViewModelTest {
 
     private val settingsRepository = mockk<SettingsRepository>()
+
+    // Only handed to the player, which these tests never build.
+
+    private val httpDataSourceFactory = mockk<HttpDataSource.Factory>(relaxed = true)
     private val chatRepository = mockk<ChatRepository>(relaxed = true)
 
     @Before
@@ -42,7 +48,7 @@ class PlayerViewModelTest {
     fun `reflects the chat-enabled-by-default setting`() = runTest {
         every { settingsRepository.settings } returns flowOf(Settings(chatEnabledByDefault = true))
 
-        val viewModel = PlayerViewModel(settingsRepository, chatRepository)
+        val viewModel = PlayerViewModel(settingsRepository, chatRepository, httpDataSourceFactory)
 
         viewModel.chatEnabledByDefault.test {
             assertEquals(true, awaitItem())
@@ -53,7 +59,7 @@ class PlayerViewModelTest {
     fun `reflects chat disabled by default`() = runTest {
         every { settingsRepository.settings } returns flowOf(Settings(chatEnabledByDefault = false))
 
-        val viewModel = PlayerViewModel(settingsRepository, chatRepository)
+        val viewModel = PlayerViewModel(settingsRepository, chatRepository, httpDataSourceFactory)
 
         viewModel.chatEnabledByDefault.test {
             assertEquals(false, awaitItem())
@@ -81,8 +87,8 @@ class PlayerViewModelTest {
         advanceTimeBy(300)
 
         val ids = viewModel.messages.value.map { it.id }
-        assertEquals(150, ids.size)
-        assertEquals("51", ids.first())
+        assertEquals(60, ids.size)
+        assertEquals("141", ids.first())
         assertEquals("200", ids.last())
         viewModel.disconnectChat()
     }
@@ -93,11 +99,15 @@ class PlayerViewModelTest {
         coEvery { chatRepository.getEmotes(any()) } returns emptyMap()
         coEvery { chatRepository.getChatroomId(SLUG) } returns null
 
-        val viewModel = PlayerViewModel(settingsRepository, chatRepository)
+        val viewModel = PlayerViewModel(settingsRepository, chatRepository, httpDataSourceFactory)
         viewModel.connectChat(SLUG)
         advanceTimeBy(300)
 
         assertTrue(viewModel.messages.value.isEmpty())
+        // And says so, rather than leaving the panel on "connecting..."
+        assertEquals(false, viewModel.chatAvailable.value)
+        viewModel.disconnectChat()
+        assertNull(viewModel.chatAvailable.value)
     }
 
     private fun connectedViewModel(messages: List<ChatMessage>): PlayerViewModel {
@@ -106,7 +116,7 @@ class PlayerViewModelTest {
         coEvery { chatRepository.getChatroomId(SLUG) } returns CHATROOM_ID
         every { chatRepository.messages(CHATROOM_ID) } returns flowOf(*messages.toTypedArray())
 
-        return PlayerViewModel(settingsRepository, chatRepository).also { it.connectChat(SLUG) }
+        return PlayerViewModel(settingsRepository, chatRepository, httpDataSourceFactory).also { it.connectChat(SLUG) }
     }
 
     private companion object {

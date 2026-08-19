@@ -1,7 +1,7 @@
 package com.codeoxy.kicktv.data.categories
 
+import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.channels.LiveChannel
-import com.codeoxy.kicktv.data.channels.toDomain
 import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.SubcategoryDto
 import javax.inject.Inject
@@ -25,6 +25,9 @@ data class CategoryLivestreamsPage(
 
 class CategoriesRepository @Inject constructor(
     private val webApi: KickWebApi,
+    // Goes through the repository rather than the API so a category opened
+    // straight after browsing home reads the pages home just fetched.
+    private val channelsRepository: ChannelsRepository,
 ) {
     /**
      * Throws on failure — the category grid is a primary screen, so the
@@ -58,12 +61,10 @@ class CategoriesRepository @Inject constructor(
      * source walks ahead until it has something to show.
      */
     suspend fun getCategoryLivestreams(slug: String, page: Int): CategoryLivestreamsPage {
-        val response = webApi.getFeaturedLivestreams(page = page)
+        val featured = channelsRepository.getFeaturedLivestreams(page = page)
         return CategoryLivestreamsPage(
-            channels = response.data
-                .filter { entry -> entry.categories.any { it.slug == slug } }
-                .map { it.toDomain() },
-            hasNextPage = response.next_page_url != null,
+            channels = featured.channels.filter { slug in it.categorySlugs },
+            hasNextPage = featured.hasNextPage,
         )
     }
 }

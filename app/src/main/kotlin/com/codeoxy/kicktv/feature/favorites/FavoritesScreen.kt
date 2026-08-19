@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,8 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.MaterialTheme
@@ -27,6 +25,7 @@ import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.UiState
+import com.codeoxy.kicktv.core.ui.rememberGridFocus
 
 /**
  * [onChannelClick] carries the live flag because the destination depends on
@@ -79,15 +78,14 @@ private fun FavoritesList(
 ) {
     val liveChannels = favorites.filter { it.isLive }
     val offlineChannels = favorites.filter { !it.isLive }
-    val firstRowSlug = (liveChannels.firstOrNull() ?: offlineChannels.firstOrNull())?.slug
 
     // Without this the remote lands on the rail with nothing selected in the
     // list, so arrow keys have nowhere to travel and the app feels frozen.
-    val firstRowFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(firstRowSlug) {
-        if (firstRowSlug != null) {
-            runCatching { firstRowFocusRequester.requestFocus() }
-        }
+    // Keyed on nothing but arrival: a background refresh that flips a channel
+    // live must not drag focus back to the top of the list.
+    val gridFocus = rememberGridFocus()
+    LaunchedEffect(favorites.isNotEmpty()) {
+        if (favorites.isNotEmpty()) gridFocus.restore()
     }
 
     LazyVerticalGrid(
@@ -102,16 +100,13 @@ private fun FavoritesList(
             item(key = "header_live", span = { GridItemSpan(maxLineSpan) }) {
                 SectionHeader("Canlı")
             }
-            items(liveChannels, key = { it.slug }) { status ->
+            itemsIndexed(liveChannels, key = { _, status -> status.slug }) { index, status ->
                 FavoriteChannelRow(
                     status = status,
                     onClick = { onChannelClick(status.slug, status.isLive) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (status.slug == firstRowSlug) Modifier.focusRequester(firstRowFocusRequester)
-                            else Modifier,
-                        ),
+                        .then(gridFocus.itemModifier(index, favorites.size)),
                 )
             }
         }
@@ -119,16 +114,15 @@ private fun FavoritesList(
             item(key = "header_offline", span = { GridItemSpan(maxLineSpan) }) {
                 SectionHeader("Çevrimdışı")
             }
-            items(offlineChannels, key = { it.slug }) { status ->
+            itemsIndexed(offlineChannels, key = { _, status -> status.slug }) { index, status ->
                 FavoriteChannelRow(
                     status = status,
                     onClick = { onChannelClick(status.slug, status.isLive) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (status.slug == firstRowSlug) Modifier.focusRequester(firstRowFocusRequester)
-                            else Modifier,
-                        ),
+                        // Offline rows continue the live ones' numbering, so
+                        // the remembered index means the same thing in both.
+                        .then(gridFocus.itemModifier(liveChannels.size + index, favorites.size)),
                 )
             }
         }

@@ -6,7 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.hilt)
-    kotlin("kapt")
+    alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.ksp)
 }
 
 // The release tag is the single source of truth for the version, and
@@ -80,6 +81,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (canSignRelease) {
                 signingConfig = signingConfigs.getByName("release")
@@ -137,6 +139,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
+    implementation(libs.media3.datasource.okhttp)
 
     implementation(libs.paging.runtime)
     implementation(libs.paging.compose)
@@ -145,11 +148,12 @@ dependencies {
 
     implementation(libs.hilt.android)
     implementation(libs.hilt.navigation.compose)
-    kapt(libs.hilt.compiler)
+    ksp(libs.hilt.compiler)
 
-    // Lets a baseline profile compiled into the APK be applied on first run.
-    // The profile itself is produced later; without it this is a no-op.
+    // Applies the baseline profile compiled into the APK on first run.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Where `:app:generateBaselineProfile` gets its journeys from.
+    baselineProfile(project(":benchmark"))
 
     implementation("androidx.navigation:navigation-compose:2.8.4")
 
