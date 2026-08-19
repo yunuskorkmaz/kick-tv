@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.baselineprofile)
     kotlin("kapt")
 }
 
@@ -147,9 +148,10 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
     kapt(libs.hilt.compiler)
 
-    // Lets a baseline profile compiled into the APK be applied on first run.
-    // The profile itself is produced later; without it this is a no-op.
+    // Applies the baseline profile compiled into the APK on first run.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Where `:app:generateBaselineProfile` gets its journeys from.
+    baselineProfile(project(":benchmark"))
 
     implementation("androidx.navigation:navigation-compose:2.8.4")
 
