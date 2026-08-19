@@ -77,6 +77,11 @@ import kotlinx.coroutines.delay
 private const val OVERLAY_HIDE_DELAY_MS = 5_000L
 private const val VIEWER_POLL_INTERVAL_MS = 30_000L
 
+// A live stream drops for reasons that pass on their own — a wobbling
+// connection, a CDN edge changing under us. Two quiet attempts before the
+// user is asked to do anything; past that it is not a blip any more.
+private val RECONNECT_DELAYS_MS = longArrayOf(1_000L, 4_000L)
+
 @Composable
 fun LivePlayerScreen(
     slug: String,
@@ -168,6 +173,10 @@ private fun LivePlayback(
     var overlayInteraction by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
+    // 0 while playback is healthy; otherwise which automatic attempt is in
+    // flight. Reset once playback comes back, so a stream that drops again
+    // an hour later still gets its own attempts.
+    var reconnectAttempt by remember { mutableIntStateOf(0) }
     // Integration point for the chat overlay task: state + a place on
     // screen. No Pusher connection or message list yet — this is UI
     // scaffolding only, filled in when chat lands.
@@ -193,7 +202,11 @@ private fun LivePlayback(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                hasError = true
+                if (reconnectAttempt < RECONNECT_DELAYS_MS.size) {
+                    reconnectAttempt++
+                } else {
+                    hasError = true
+                }
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -204,10 +217,21 @@ private fun LivePlayback(
             // app: the picture stops and nothing on screen says why.
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) reconnectAttempt = 0
             }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+
+    // Quiet reconnect. Chat already does this; the video had nothing but a
+    // button, which is a lot to ask for a two-second network hiccup.
+    LaunchedEffect(reconnectAttempt) {
+        if (reconnectAttempt in 1..RECONNECT_DELAYS_MS.size) {
+            delay(RECONNECT_DELAYS_MS[reconnectAttempt - 1])
+            player.prepare()
+            player.play()
+        }
     }
 
     // A TV screensaver would otherwise cut in mid-stream: playback isn't
@@ -309,6 +333,8 @@ private fun LivePlayback(
                     text = "Yeniden Dene",
                     onClick = {
                         hasError = false
+                        // A press by hand earns a fresh set of quiet attempts.
+                        reconnectAttempt = 0
                         player.prepare()
                         player.play()
                     },
@@ -337,7 +363,7 @@ private fun LivePlayback(
                     }
                 },
             )
-            if (isBuffering) {
+            if (isBuffering || reconnectAttempt > 0) {
                 BufferingIndicator(Modifier.align(Alignment.Center))
             }
             // Composed before the overlay Row so the chat panel's own
