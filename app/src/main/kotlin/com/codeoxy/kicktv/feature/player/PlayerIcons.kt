@@ -80,3 +80,36 @@ val LayoutOverlayIcon: ImageVector = icon("LayoutOverlay") {
         close()
     }
 }
+
+/** Two sliders: the quality menu. */
+val QualityIcon: ImageVector = icon("Quality") {
+    filled {
+        moveTo(3f, 8f)
+        lineTo(21f, 8f)
+        lineTo(21f, 10f)
+        lineTo(3f, 10f)
+        close()
+    }
+    filled {
+        moveTo(7f, 5.5f)
+        lineTo(10f, 5.5f)
+        lineTo(10f, 12.5f)
+        lineTo(7f, 12.5f)
+        close()
+    }
+    filled {
+        moveTo(3f, 15f)
+        lineTo(21f, 15f)
+        lineTo(21f, 17f)
+        lineTo(3f, 17f)
+        close()
+    }
+    filled {
+        moveTo(14f, 12.5f)
+        lineTo(17f, 12.5f)
+        lineTo(17f, 19.5f)
+        lineTo(14f, 19.5f)
+        close()
+    }
+}
+

@@ -54,9 +54,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -187,6 +189,11 @@ private fun LivePlayback(
     // flight. Reset once playback comes back, so a stream that drops again
     // an hour later still gets its own attempts.
     var reconnectAttempt by remember { mutableIntStateOf(0) }
+    var qualityOptions by remember { mutableStateOf<List<QualityOption>>(emptyList()) }
+    var showQualityMenu by remember { mutableStateOf(false) }
+    // Starts from the Ayarlar ceiling; the overlay can change it for this
+    // session without writing the choice back, the same way chat mode works.
+    var sessionMaxHeight by remember(maxVideoHeight) { mutableStateOf(maxVideoHeight) }
     // Integration point for the chat overlay task: state + a place on
     // screen. No Pusher connection or message list yet — this is UI
     // scaffolding only, filled in when chat lands.
@@ -220,6 +227,14 @@ private fun LivePlayback(
 
             // A stalled stream is otherwise indistinguishable from a frozen
             // app: the picture stops and nothing on screen says why.
+            // What this stream actually carries. Kick hands some channels
+            // five renditions and others their source alone, and the top of
+            // the list is not always 1080p — so the menu is built from this
+            // rather than from a list written down here.
+            override fun onTracksChanged(tracks: Tracks) {
+                qualityOptions = tracks.toQualityOptions()
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) reconnectAttempt = 0
@@ -229,10 +244,10 @@ private fun LivePlayback(
         onDispose { player.removeListener(listener) }
     }
 
-    // Re-applied rather than set once: changing the ceiling in Ayarlar takes
-    // effect on the stream already playing.
-    LaunchedEffect(player, maxVideoHeight) {
-        player.applyMaxVideoHeight(maxVideoHeight)
+    // Re-applied rather than set once: changing the ceiling — in Ayarlar or
+    // from the overlay — takes effect on the stream already playing.
+    LaunchedEffect(player, sessionMaxHeight) {
+        player.applyMaxVideoHeight(sessionMaxHeight)
     }
 
     // Quiet reconnect. Chat already does this; the video had nothing but a
@@ -268,15 +283,18 @@ private fun LivePlayback(
 
     // Overlay: any key summons it, 5s of quiet dismisses it, Back closes it
     // before it ever exits the screen.
-    LaunchedEffect(overlayVisible, overlayInteraction) {
-        if (overlayVisible) {
+    LaunchedEffect(overlayVisible, overlayInteraction, showQualityMenu) {
+        // An open menu is the user in the middle of something; the overlay
+        // waits for them rather than sliding out from under it.
+        if (overlayVisible && !showQualityMenu) {
             delay(OVERLAY_HIDE_DELAY_MS)
             overlayVisible = false
         }
     }
     // Back closes the chat panel first (if open), then the info overlay,
     // before it ever exits the screen.
-    BackHandler(enabled = isChatVisible) { isChatVisible = false }
+    BackHandler(enabled = showQualityMenu) { showQualityMenu = false }
+    BackHandler(enabled = isChatVisible && !showQualityMenu) { isChatVisible = false }
     BackHandler(enabled = overlayVisible && !isChatVisible) { overlayVisible = false }
 
     val profileFocusRequester = remember { FocusRequester() }
@@ -400,6 +418,21 @@ private fun LivePlayback(
                 isChatAvailable = chatAvailable,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
+            if (overlayVisible && showQualityMenu) {
+                QualityMenu(
+                    options = qualityOptions,
+                    selected = sessionMaxHeight,
+                    onSelect = {
+                        sessionMaxHeight = it
+                        showQualityMenu = false
+                    },
+                    onDismiss = { showQualityMenu = false },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = if (isChatVisible) CHAT_PANEL_WIDTH + 32.dp else 32.dp)
+                        .padding(bottom = 150.dp),
+                )
+            }
             if (overlayVisible) {
                 // YouTube-style bottom sheet: avatar (select → profile) next to
                 // channel info, rising out of a bottom gradient.
@@ -544,6 +577,17 @@ private fun LivePlayback(
                         isActive = isChatVisible,
                         onClick = { isChatVisible = !isChatVisible },
                     )
+                    // Only offered when there is something to choose between:
+                    // a channel served at source alone has one rendition and
+                    // a menu listing it would be furniture.
+                    if (qualityOptions.size > 1) {
+                        OverlayIconButton(
+                            icon = QualityIcon,
+                            label = "Kalite",
+                            isActive = sessionMaxHeight != null,
+                            onClick = { showQualityMenu = !showQualityMenu },
+                        )
+                    }
                 }
             }
         }
@@ -638,3 +682,27 @@ private const val OVERLAY_SCRIM_ALPHA = 0.35f
 
 private val OVERLAY_BUTTON_SIZE = 46.dp
 private val OVERLAY_LABEL_HEIGHT = 16.dp
+
+/**
+ * The stream's video renditions as menu options, tallest first, with
+ * "Otomatik" at the top. Frame rate is only spelled out when it is above the
+ * ordinary — "720p60" is worth distinguishing from "720p", "480p30" is not.
+ */
+private fun Tracks.toQualityOptions(): List<QualityOption> {
+    val heights = groups
+        .filter { it.type == C.TRACK_TYPE_VIDEO }
+        .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it) } }
+        .filter { it.height > 0 }
+        .groupBy { it.height }
+        .mapValues { (_, formats) -> formats.maxOf { it.frameRate } }
+
+    if (heights.size < 2) return emptyList()
+
+    return listOf(QualityOption(maxHeight = null, label = "Otomatik")) +
+        heights.entries.sortedByDescending { it.key }.map { (height, frameRate) ->
+            val suffix = if (frameRate > HIGH_FRAME_RATE_THRESHOLD) frameRate.toInt().toString() else ""
+            QualityOption(maxHeight = height, label = "${height}p$suffix")
+        }
+}
+
+private const val HIGH_FRAME_RATE_THRESHOLD = 31f
