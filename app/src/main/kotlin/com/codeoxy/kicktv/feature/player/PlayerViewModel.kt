@@ -19,9 +19,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// Trimmed so a long session can't grow the list without bound on a low-RAM
-// TV box; the overlay only ever shows the newest handful anyway.
-private const val MAX_CHAT_MESSAGES = 150
+// The panel shows around twenty lines, and every publish copies the whole
+// window. A window many times the visible height buys nothing but copying:
+// this is a live chat, not a transcript to scroll back through.
+private const val MAX_CHAT_MESSAGES = 60
 
 // A busy channel produces messages faster than the screen redraws, and every
 // publish costs a copy of the whole window plus a recomposition of the panel —

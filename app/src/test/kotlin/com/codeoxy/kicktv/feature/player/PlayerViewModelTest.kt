@@ -81,8 +81,8 @@ class PlayerViewModelTest {
         advanceTimeBy(300)
 
         val ids = viewModel.messages.value.map { it.id }
-        assertEquals(150, ids.size)
-        assertEquals("51", ids.first())
+        assertEquals(60, ids.size)
+        assertEquals("141", ids.first())
         assertEquals("200", ids.last())
         viewModel.disconnectChat()
     }
