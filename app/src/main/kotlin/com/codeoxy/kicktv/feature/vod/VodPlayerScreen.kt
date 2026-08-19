@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -105,6 +107,19 @@ private fun VodPlayback(source: VideoSource) {
 
     val player = remember(source.hlsUrl) {
         ExoPlayer.Builder(context).build().apply {
+            // Other apps and the TV's assistant share this speaker: without
+            // asking for audio focus we would talk over them and they over
+            // us. Media3 pauses and resumes us as focus moves.
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                /* handleAudioFocus = */ true,
+            )
+            // Unplugging headphones or losing the audio route pauses rather
+            // than carrying on out loud.
+            setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(source.hlsUrl))
             prepare()
             playWhenReady = true
