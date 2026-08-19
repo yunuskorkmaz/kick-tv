@@ -8,35 +8,20 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import com.codeoxy.kicktv.network.OcspFallbackTrustManager
+import com.codeoxy.kicktv.di.KickCdnClient
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
-import javax.net.ssl.SSLContext
+import javax.inject.Inject
 
 @HiltAndroidApp
 class KickTvApplication : Application(), SingletonImageLoader.Factory {
 
-    // files.kick.com hotlink-protects avatars; the default OkHttp client
-    // sends no Referer and the image 403s, leaving the letter fallback.
-    // OCSP fallback: emulator/TV clocks drift and Kick's CDN staple then
-    // fails chain validation even though the cert is still good.
-    private val imageHttpClient: OkHttpClient by lazy {
-        val trustManager = OcspFallbackTrustManager()
-        val sslContext = SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf(trustManager), null)
-        }
-        OkHttpClient.Builder()
-            .sslSocketFactory(sslContext.socketFactory, trustManager)
-            .addInterceptor { chain ->
-                chain.proceed(
-                    chain.request().newBuilder()
-                        .header("User-Agent", IMAGE_USER_AGENT)
-                        .header("Referer", "https://kick.com/")
-                        .build(),
-                )
-            }
-            .build()
-    }
+    // The same client the player fetches video through: hotlink headers plus
+    // tolerance for a stale OCSP staple. Injected rather than built here so
+    // there is one of it (see NetworkModule).
+    @Inject
+    @KickCdnClient
+    lateinit var cdnHttpClient: OkHttpClient
 
     // Still capped below Coil's default for low-RAM TV boxes, but not as hard
     // as 10%: a 5-column grid of thumbnails filled that in about a screenful,
@@ -45,7 +30,7 @@ class KickTvApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { imageHttpClient }))
+                add(OkHttpNetworkFetcherFactory(callFactory = { cdnHttpClient }))
             }
             .memoryCache {
                 MemoryCache.Builder()
@@ -72,7 +57,3 @@ private const val IMAGE_DISK_CACHE_DIR = "image_cache"
 // 64 MB holds several screens of thumbnails plus every avatar and emote a
 // session touches, on a device whose whole internal storage may be 8 GB.
 private const val IMAGE_DISK_CACHE_BYTES = 64L * 1024 * 1024
-
-private const val IMAGE_USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 13; SHIELD Android TV) AppleWebKit/537.36 " +
-        "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"

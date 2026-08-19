@@ -5,6 +5,7 @@ import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.clips.Clip
 import com.codeoxy.kicktv.data.clips.ClipsRepository
 import io.mockk.coEvery
+import androidx.media3.datasource.HttpDataSource
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +23,10 @@ import org.junit.Test
 class ClipPlayerViewModelTest {
 
     private val repository = mockk<ClipsRepository>()
+
+    // Only handed to the player, which these tests never build.
+
+    private val httpDataSourceFactory = mockk<HttpDataSource.Factory>(relaxed = true)
 
     @Before
     fun setUp() {
@@ -47,7 +52,7 @@ class ClipPlayerViewModelTest {
         coEvery { repository.getClip("clip-1") } returns
             clip("clip-1", "https://clips.kick.com/clip-1.mp4")
 
-        val viewModel = ClipPlayerViewModel(repository)
+        val viewModel = ClipPlayerViewModel(repository, httpDataSourceFactory)
         viewModel.load("clip-1")
 
         viewModel.state.test {
@@ -64,7 +69,7 @@ class ClipPlayerViewModelTest {
         // has to surface as an Error instead.
         coEvery { repository.getClip("clip-2") } returns clip("clip-2", videoUrl = null)
 
-        val viewModel = ClipPlayerViewModel(repository)
+        val viewModel = ClipPlayerViewModel(repository, httpDataSourceFactory)
         viewModel.load("clip-2")
 
         viewModel.state.test {
@@ -78,7 +83,7 @@ class ClipPlayerViewModelTest {
         // the layer that turns that into a retryable Error.
         coEvery { repository.getClip("gone") } returns null
 
-        val viewModel = ClipPlayerViewModel(repository)
+        val viewModel = ClipPlayerViewModel(repository, httpDataSourceFactory)
         viewModel.load("gone")
 
         viewModel.state.test {
@@ -88,7 +93,7 @@ class ClipPlayerViewModelTest {
 
     @Test
     fun `state starts at Loading before load is called`() = runTest {
-        val viewModel = ClipPlayerViewModel(repository)
+        val viewModel = ClipPlayerViewModel(repository, httpDataSourceFactory)
 
         viewModel.state.test {
             assertTrue(awaitItem() is UiState.Loading)
@@ -100,7 +105,7 @@ class ClipPlayerViewModelTest {
         coEvery { repository.getClip("first") } returns clip("first", "https://clips.kick.com/first.mp4")
         coEvery { repository.getClip("second") } returns clip("second", "https://clips.kick.com/second.mp4")
 
-        val viewModel = ClipPlayerViewModel(repository)
+        val viewModel = ClipPlayerViewModel(repository, httpDataSourceFactory)
         viewModel.load("first")
 
         viewModel.state.test {
@@ -121,7 +126,7 @@ class ClipPlayerViewModelTest {
         coEvery { repository.getClip("first") } returns clip("first", "https://clips.kick.com/first.mp4")
         coEvery { repository.getClip("broken") } returns null
 
-        val viewModel = ClipPlayerViewModel(repository)
+        val viewModel = ClipPlayerViewModel(repository, httpDataSourceFactory)
         viewModel.load("first")
 
         viewModel.state.test {

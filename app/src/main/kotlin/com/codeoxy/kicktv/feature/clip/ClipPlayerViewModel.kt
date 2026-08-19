@@ -2,6 +2,7 @@ package com.codeoxy.kicktv.feature.clip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.datasource.HttpDataSource
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.clips.Clip
 import com.codeoxy.kicktv.data.clips.ClipsRepository
@@ -14,6 +15,9 @@ import javax.inject.Inject
 @HiltViewModel
 class ClipPlayerViewModel @Inject constructor(
     private val repository: ClipsRepository,
+    // Handed to the player so video goes through the same CDN client as
+    // everything else — see buildKickPlayer.
+    val httpDataSourceFactory: HttpDataSource.Factory,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState<Clip>>(UiState.Loading)

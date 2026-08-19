@@ -1,6 +1,7 @@
 package com.codeoxy.kicktv.feature.vod
 
 import androidx.lifecycle.ViewModel
+import androidx.media3.datasource.HttpDataSource
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
@@ -16,6 +17,7 @@ import javax.inject.Inject
 class VodPlayerViewModel @Inject constructor(
     private val repository: VideosRepository,
     private val positions: PlaybackPositionsRepository,
+    val httpDataSourceFactory: HttpDataSource.Factory,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState<VideoSource>>(UiState.Loading)

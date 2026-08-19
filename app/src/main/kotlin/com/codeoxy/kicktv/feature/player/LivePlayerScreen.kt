@@ -52,12 +52,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
@@ -65,6 +63,7 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.BufferingIndicator
 import com.codeoxy.kicktv.core.ui.KeepScreenOn
@@ -135,6 +134,7 @@ fun LivePlayerScreen(
                     // panel closed rather than flashing it open then shut.
                     LivePlayback(
                         detail = detail,
+                        httpDataSourceFactory = playerViewModel.httpDataSourceFactory,
                         viewerCount = polledViewerCount ?: detail.liveViewerCount,
                         chatEnabledByDefault = chatEnabledByDefault ?: false,
                         chatDisplayModeDefault = chatDisplayMode ?: ChatDisplayMode.OVERLAY,
@@ -158,6 +158,7 @@ fun LivePlayerScreen(
 @Composable
 private fun LivePlayback(
     detail: ChannelDetail,
+    httpDataSourceFactory: HttpDataSource.Factory,
     viewerCount: Int,
     chatEnabledByDefault: Boolean,
     chatDisplayModeDefault: ChatDisplayMode,
@@ -189,25 +190,7 @@ private fun LivePlayback(
     val isTheatre = isChatVisible && chatMode == ChatDisplayMode.THEATRE
 
     val player = remember {
-        // No minimum video size: flooring ABR at 720p stopped the emulator
-        // from redrawing Kick's tiny renditions at the right scale, but on a
-        // real TV box it takes away the player's only way to cope with a slow
-        // network or a struggling decoder — it rebuffers and drops frames
-        // instead of stepping down. A real quality picker is Phase 2.
-        ExoPlayer.Builder(context).build().apply {
-            // Other apps and the TV's assistant share this speaker: without
-            // asking for audio focus we would talk over them and they over
-            // us. Media3 pauses and resumes us as focus moves.
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
-            // Unplugging headphones or losing the audio route pauses rather
-            // than carrying on out loud.
-            setHandleAudioBecomingNoisy(true)
+        buildKickPlayer(context, httpDataSourceFactory).apply {
             setMediaItem(MediaItem.fromUri(detail.playbackUrl!!))
             prepare()
             playWhenReady = true

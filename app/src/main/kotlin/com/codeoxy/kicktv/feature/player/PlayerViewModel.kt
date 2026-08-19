@@ -1,6 +1,7 @@
 package com.codeoxy.kicktv.feature.player
 
 import androidx.lifecycle.ViewModel
+import androidx.media3.datasource.HttpDataSource
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.data.chat.ChatMessage
 import com.codeoxy.kicktv.data.chat.ChatRepository
@@ -34,6 +35,9 @@ private const val CHAT_PUBLISH_INTERVAL_MS = 250L
 class PlayerViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     private val chatRepository: ChatRepository,
+    // Handed to the player so video goes through the same CDN client as
+    // everything else — see buildKickPlayer.
+    val httpDataSourceFactory: HttpDataSource.Factory,
 ) : ViewModel() {
 
     // Chat overlay defaults to whatever the user set in Ayarlar; null while

@@ -43,15 +43,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.BufferingIndicator
@@ -89,6 +88,7 @@ fun VodPlayerScreen(
             is UiState.Success -> VodPlayback(
                 source = current.data,
                 uuid = uuid,
+                httpDataSourceFactory = viewModel.httpDataSourceFactory,
                 resumePositionMs = resumePositionMs,
                 onProgress = { positionMs, durationMs ->
                     viewModel.rememberPosition(uuid, positionMs, durationMs)
@@ -103,6 +103,7 @@ fun VodPlayerScreen(
 private fun VodPlayback(
     source: VideoSource,
     uuid: String,
+    httpDataSourceFactory: HttpDataSource.Factory,
     resumePositionMs: Long,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onFinished: () -> Unit,
@@ -122,20 +123,7 @@ private fun VodPlayback(
     var lastSeekLabel by remember { mutableStateOf<String?>(null) }
 
     val player = remember(source.hlsUrl) {
-        ExoPlayer.Builder(context).build().apply {
-            // Other apps and the TV's assistant share this speaker: without
-            // asking for audio focus we would talk over them and they over
-            // us. Media3 pauses and resumes us as focus moves.
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
-            // Unplugging headphones or losing the audio route pauses rather
-            // than carrying on out loud.
-            setHandleAudioBecomingNoisy(true)
+        buildKickPlayer(context, httpDataSourceFactory).apply {
             setMediaItem(MediaItem.fromUri(source.hlsUrl))
             // Read once, at build time: a recording opened part-way through
             // carries on from there instead of restarting a three-hour

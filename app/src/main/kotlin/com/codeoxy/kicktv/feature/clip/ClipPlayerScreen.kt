@@ -38,15 +38,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import com.codeoxy.kicktv.core.player.buildKickPlayer
 import com.codeoxy.kicktv.core.theme.KickColors
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.BufferingIndicator
@@ -83,7 +82,11 @@ fun ClipPlayerScreen(
                 // this branch is the one place that has to prove it.
                 val videoUrl = current.data.videoUrl
                 if (videoUrl != null) {
-                    ClipPlayback(clip = current.data, videoUrl = videoUrl)
+                    ClipPlayback(
+                        clip = current.data,
+                        videoUrl = videoUrl,
+                        httpDataSourceFactory = viewModel.httpDataSourceFactory,
+                    )
                 } else {
                     Text(
                         "Clip oynatılamıyor",
@@ -97,7 +100,11 @@ fun ClipPlayerScreen(
 }
 
 @Composable
-private fun ClipPlayback(clip: Clip, videoUrl: String) {
+private fun ClipPlayback(
+    clip: Clip,
+    videoUrl: String,
+    httpDataSourceFactory: HttpDataSource.Factory,
+) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(true) }
@@ -108,20 +115,7 @@ private fun ClipPlayback(clip: Clip, videoUrl: String) {
     var isBuffering by remember { mutableStateOf(false) }
 
     val player = remember(videoUrl) {
-        ExoPlayer.Builder(context).build().apply {
-            // Other apps and the TV's assistant share this speaker: without
-            // asking for audio focus we would talk over them and they over
-            // us. Media3 pauses and resumes us as focus moves.
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
-            // Unplugging headphones or losing the audio route pauses rather
-            // than carrying on out loud.
-            setHandleAudioBecomingNoisy(true)
+        buildKickPlayer(context, httpDataSourceFactory).apply {
             setMediaItem(MediaItem.fromUri(videoUrl))
             // Clips are short — looping saves the user a trip back to the
             // grid just to watch it again.
