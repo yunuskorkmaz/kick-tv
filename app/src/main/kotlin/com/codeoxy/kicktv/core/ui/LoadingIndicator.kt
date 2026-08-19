@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,27 +25,20 @@ import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
 
 /**
- * Shown while a player is buffering. Without it a stalled stream is a black
- * screen, which reads as the app having frozen rather than the network
- * having stalled.
+ * Three dots fading in turn. Only alpha animates, so there is no measure or
+ * layout work per frame, and it only runs while something is composed to
+ * show it — no spinner ticking away behind a finished screen.
  *
- * Three dots fading in turn: only alpha animates, so there is no layout or
- * measure work per frame, and it runs only while buffering.
- *
- * Not focusable — it is a status, not a control, and a stop on the way
- * between the video and the overlay's buttons would be a nuisance.
+ * Never focusable: waiting is a status, not a control.
  */
 @Composable
-fun BufferingIndicator(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "buffering")
+fun LoadingDots(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "loadingDots")
     Row(
-        modifier = modifier
-            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Yükleniyor", color = KickColors.TextPrimary, fontSize = 13.sp)
         repeat(DOT_COUNT) { index ->
             val alpha by transition.animateFloat(
                 initialValue = DOT_ALPHA_MIN,
@@ -56,15 +50,34 @@ fun BufferingIndicator(modifier: Modifier = Modifier) {
                     ),
                     repeatMode = RepeatMode.Reverse,
                 ),
-                label = "bufferingDot$index",
+                label = "loadingDot$index",
             )
-            androidx.compose.foundation.layout.Box(
+            Box(
                 Modifier
                     .alpha(alpha)
                     .size(5.dp)
                     .background(KickColors.Accent, CircleShape),
             )
         }
+    }
+}
+
+/**
+ * Shown while a player is buffering. Without it a stalled stream is a black
+ * screen, which reads as the app having frozen rather than the network
+ * having stalled. Carries its own dark pill because it sits over video.
+ */
+@Composable
+fun BufferingIndicator(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Yükleniyor", color = KickColors.TextPrimary, fontSize = 13.sp)
+        LoadingDots()
     }
 }
 
