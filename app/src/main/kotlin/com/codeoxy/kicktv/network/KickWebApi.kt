@@ -5,7 +5,6 @@ import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.ChatroomResponse
 import com.codeoxy.kicktv.network.dto.EmoteSetDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
-import com.codeoxy.kicktv.network.dto.LivestreamStatusResponse
 import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.SingleClipResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
@@ -55,8 +54,10 @@ interface KickWebApi {
     @GET("emotes/{channel}")
     suspend fun getChannelEmotes(@Path("channel") channel: String): List<EmoteSetDto>
 
-    @GET("api/v1/channels/{channel}/livestream")
-    suspend fun getLivestreamStatus(@Path("channel") channel: String): LivestreamStatusResponse
+    // No lightweight live-status endpoint is declared here on purpose:
+    // api/v1/channels/{channel}/livestream answers 401 to this app for every
+    // channel — live, offline, or nonexistent (measured 2026-08-19). Live
+    // status comes from the full channel payload instead.
 
     // Verified live 2026-08-13: this path (not api/v2/channels/{c}/chatroom)
     // returns both the chatroom id and the channel's emote list in one call.

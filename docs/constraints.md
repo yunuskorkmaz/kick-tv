@@ -34,4 +34,11 @@ Bu dosyadaki her madde bağlayıcıdır. Not değil, kuraldır.
 - **Kick uçlarına OkHttp `Cache` verilmez.** Feed `max-age=60` gönderiyor ama
   repository aynı pencereyi zaten bellekte tutuyor; disk cache'i yenilemeyi
   bozar (bkz. `docs/decisions/0008-gorsel-disk-cache-ve-http-cache-olcumu.md`).
+- **`api/v1/channels/{channel}/livestream` kullanılamaz.** Bu uygulamaya her
+  kanal için `401` dönüyor — canlı, çevrimdışı ve var olmayan slug dahil
+  (ölçüm 2026-08-19, üç kanalla). Uç `KickWebApi`'de tanımlıydı ama hiç
+  çağrılmamıştı; favorileri ve izleyici sayacını oraya taşımak favori
+  listesini komple hataya çevirdi (#54). Canlı durum tek çalışan yerden,
+  `api/v1/channels/{slug}` payload'ından okunur. Uçları tanımlı diye doğru
+  sayma; canlı API'de doğrulanmamış bir uca geçme.
 

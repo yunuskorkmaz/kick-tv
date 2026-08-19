@@ -10,7 +10,6 @@ import com.codeoxy.kicktv.network.dto.ChatroomResponse
 import com.codeoxy.kicktv.network.dto.EmoteSetDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
 import com.codeoxy.kicktv.network.dto.LivestreamDto
-import com.codeoxy.kicktv.network.dto.LivestreamStatusResponse
 import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.SingleClipResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
@@ -59,9 +58,6 @@ private class FakeWebApi(
         throw UnsupportedOperationException()
 
     override suspend fun getChannelEmotes(channel: String): List<EmoteSetDto> =
-        throw UnsupportedOperationException()
-
-    override suspend fun getLivestreamStatus(channel: String): LivestreamStatusResponse =
         throw UnsupportedOperationException()
 
     override suspend fun getChatroom(channel: String): ChatroomResponse =

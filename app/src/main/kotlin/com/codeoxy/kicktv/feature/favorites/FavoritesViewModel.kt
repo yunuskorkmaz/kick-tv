@@ -92,22 +92,22 @@ class FavoritesViewModel @Inject constructor(
         val statuses = coroutineScope {
             favorites.map { favorite ->
                 async {
-                    // Only the live half is asked for: the name and avatar on
-                    // screen come from the local snapshot anyway, so pulling
-                    // the whole channel document per favourite was paying for
-                    // a list of past broadcasts nobody here reads.
+                    // The whole channel payload, because the lightweight
+                    // livestream endpoint answers 401 to this app (measured
+                    // 2026-08-19) — asking it turned every favourite into a
+                    // failure and the screen into an error.
                     //
-                    // getLiveStatus is fail-soft (returns null on error) — a
-                    // channel we can't refresh still shows using its cached
+                    // getChannelDetail is fail-soft (returns null on error) —
+                    // a channel we can't refresh still shows using its cached
                     // snapshot, just as not-live, rather than disappearing.
-                    val live = channelsRepository.getLiveStatus(favorite.slug)
-                    live to FavoriteChannelStatus(
+                    val detail = channelsRepository.getChannelDetail(favorite.slug)
+                    detail to FavoriteChannelStatus(
                         slug = favorite.slug,
-                        username = favorite.username,
-                        avatarUrl = favorite.avatarUrl,
-                        isLive = live?.isLive ?: false,
-                        liveViewerCount = live?.viewerCount ?: 0,
-                        liveTitle = live?.title,
+                        username = detail?.username ?: favorite.username,
+                        avatarUrl = detail?.avatarUrl ?: favorite.avatarUrl,
+                        isLive = detail?.isLive ?: false,
+                        liveViewerCount = detail?.liveViewerCount ?: 0,
+                        liveTitle = detail?.liveTitle,
                     )
                 }
             }.awaitAll()
@@ -115,7 +115,7 @@ class FavoritesViewModel @Inject constructor(
         // Every single channel failed to refresh (e.g. no network) — showing
         // them all as "offline" would be a silently wrong result, not a
         // fail-soft one. Surface it as a real error with retry instead.
-        if (statuses.all { (live, _) -> live == null }) {
+        if (statuses.all { (detail, _) -> detail == null }) {
             _state.value = UiState.Error("Favoriler yüklenemedi")
             return
         }
