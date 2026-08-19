@@ -1,9 +1,7 @@
 package com.codeoxy.kicktv.network.dto
 
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonNames
 
 @Serializable
 data class ChannelDto(
@@ -22,13 +20,16 @@ data class ChannelDto(
 @Serializable
 data class ChannelUserDto(
     val username: String = "",
-    // Channel detail (`/api/v1/channels/{slug}`) sends snake_case; the
-    // featured-livestreams feed sends the same value as `profilePic`, same
-    // camelCase split as search. JsonNames lets one field accept both.
-    @OptIn(ExperimentalSerializationApi::class)
-    @JsonNames("profilePic")
+    // Kick uses a different key per endpoint. Each name is its own property
+    // so the featured feed's lowercase `profilepic` cannot be dropped.
     val profile_pic: String? = null,
-)
+    val profilePic: String? = null,
+    val profilepic: String? = null,
+) {
+    val avatarUrl: String?
+        get() = sequenceOf(profile_pic, profilePic, profilepic)
+            .firstOrNull { !it.isNullOrBlank() }
+}
 
 @Serializable
 data class BannerImageDto(

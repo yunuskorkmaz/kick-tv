@@ -3,4 +3,6 @@
     <!-- Same tokens as KickColors. XML launchers cannot read Compose. -->
     <color name="kick_background">#0B0E0F</color>
     <color name="kick_accent">#53FC18</color>
+    <!-- KickColors.TextPrimary — launcher işaretinin açık tonu -->
+    <color name="kick_text_primary">#F5F5F5</color>
 </resources>

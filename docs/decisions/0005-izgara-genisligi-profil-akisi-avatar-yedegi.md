@@ -51,6 +51,17 @@ Coil, `model = null` için hiçbir şey çizmiyor; geriye `SurfaceElevated` reng
 bir daire kalıyor ve bu "bozuk görsel" gibi okunuyor. `BroadcasterAvatar`
 (`core/ui/`) baş harfi altta tutuyor, görsel gelirse üstünü örtüyor.
 
-Kök neden: kanal detayı `user.profile_pic` (snake_case) gönderiyor, featured
-feed ise aramadaki gibi `user.profilePic` (camelCase). `ChannelUserDto` ikisini
-de `@JsonNames` ile okuyor. Baş harf yalnızca gerçek URL yoksa görünür.
+Kök neden (2026-08-19 canlı doğrulandı): Kick aynı URL'yi üç isimle gönderiyor.
+Kanal detayı (`/api/v1/channels/{slug}`) `user.profile_pic`; arama
+`user.profilePic`; featured-livestreams `user.profilepic` (tek kelime, küçük
+harf). `ChannelUserDto` her ismi ayrı alan olarak okuyor, `avatarUrl` ilk
+dolu olanı veriyor.
+
+İkinci kırılma: `files.kick.com` Referer olmadan 403 dönüyor. Coil varsayılan
+OkHttp istemcisi Referer göndermiyor, görsel yüklenmeyince baş harf yedeği
+kalıyordu. ImageLoader Kick Referer + tarayıcı User-Agent ile istek atıyor.
+
+Üçüncü: Kick CDN OCSP zımbası, saati kaymış kutuda (ve emülatörde) "validity
+interval is out-of-date" ile zinciri reddediyor. ImageLoader yalnızca bu
+hatada zinciri sistem CA'larına revocation kapalı yeniden doğruluyor;
+hostname kontrolü duruyor.

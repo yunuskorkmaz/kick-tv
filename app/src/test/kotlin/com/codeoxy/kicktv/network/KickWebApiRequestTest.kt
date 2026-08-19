@@ -89,7 +89,29 @@ class KickWebApiRequestTest {
 
         val page = api.getFeaturedLivestreams()
 
-        assertEquals("https://img/a.jpg", page.data.first().channel?.user?.profile_pic)
+        assertEquals("https://img/a.jpg", page.data.first().channel?.user?.avatarUrl)
+    }
+
+    @Test
+    fun `featured feed avatar accepts lowercase profilepic`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setBody(
+                    """
+                    {"current_page":1,"data":[{
+                      "slug":"elraenn",
+                      "session_title":"live",
+                      "viewer_count":10,
+                      "channel":{"slug":"elraenn","user":{"username":"elraenn","profilepic":"https://img/c.jpg"}}
+                    }],"next_page_url":null}
+                    """.trimIndent(),
+                )
+                .setHeader("Content-Type", "application/json"),
+        )
+
+        val page = api.getFeaturedLivestreams()
+
+        assertEquals("https://img/c.jpg", page.data.first().channel?.user?.avatarUrl)
     }
 
     @Test
@@ -111,6 +133,6 @@ class KickWebApiRequestTest {
 
         val page = api.getFeaturedLivestreams()
 
-        assertEquals("https://img/b.jpg", page.data.first().channel?.user?.profile_pic)
+        assertEquals("https://img/b.jpg", page.data.first().channel?.user?.avatarUrl)
     }
 }
