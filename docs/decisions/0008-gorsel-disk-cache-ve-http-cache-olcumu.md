@@ -40,7 +40,7 @@ bırakma), disk için de aynısı geçerli.
 
 **OkHttp'ye `Cache` verilmedi.** Yanıtlar cache'lenebilir olduğu hâlde:
 feed'in `max-age`'i 60 saniye ve repository zaten aynı 60 saniyelik pencereyi
-bellekte tutuyor (bkz. `0009`/#35). Aynı pencereyi ikinci kez, bu kez diskte
+bellekte tutuyor (bkz. #35). Aynı pencereyi ikinci kez, bu kez diskte
 kurmak yalnızca tekrar olmazdı — **yenilemeyi de bozardı**: rail'de Ana
 Sayfa'ya basmak bellekteki sayfaları düşürüyor, ama HTTP cache'i tazeliği
 dolmamış yanıtı yine de sunar ve tuş çalışmıyormuş gibi görünürdü.

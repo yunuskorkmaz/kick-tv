@@ -21,3 +21,4 @@ Bir konuda bilgi ararken önce buraya bak. Aradığın burada yoksa,
 | Uygulama ikonu, adaptive icon katmanları, Leanback banner | `docs/decisions/0007-uygulama-ikonu-ve-banner.md` |
 | İkon/banner kaynak dosyaları ve kurulum adımları | `docs/brand/README.md` |
 | Görsel disk cache'i, Kick yanıtlarının cache header'ları, HTTP cache neden yok | `docs/decisions/0008-gorsel-disk-cache-ve-http-cache-olcumu.md` |
+| VOD'da kaldığı yerden devam: eşikler, ne saklanmıyor, clip'lerin dışarıda kalması | `docs/decisions/0009-vod-kaldigi-yerden-devam.md` |

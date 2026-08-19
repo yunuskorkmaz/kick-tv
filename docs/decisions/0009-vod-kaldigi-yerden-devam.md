@@ -1,0 +1,42 @@
+# 0009 — Geçmiş yayınlar kaldığı yerden devam ediyor, clip'ler etmiyor
+
+Status: Accepted
+Date: 2026-08-19
+
+## Bağlam
+
+Üç saatlik bir geçmiş yayını yarıda bırakıp geri dönen kullanıcı, her
+seferinde baştan başlıyordu. Spec bu davranışı ne kapsam içine alıyordu ne
+kapsam dışına; #49 ile karara bağlandı.
+
+## Karar
+
+**Konum yerel olarak saklanıyor.** DataStore'da tek bir JSON haritası
+(`playback_positions`), favoriler gibi yalnızca cihazda. Kick'in senkronize
+edilecek bir izleme geçmişi yok ve uygulamanın hesabı yok.
+
+**Ne saklanacağı dar tutuldu.** Yanlış bir "devam", hiç devam etmemekten daha
+rahatsız edici:
+
+- Süresi 5 dakikadan kısa kayıtlar hiç saklanmaz.
+- İlk 30 saniye saklanmaz — orada "kaldığın yer" diye bir şey yok.
+- Sona 1 dakikadan az kalmışsa kayıt bitmiş sayılır, konum silinir.
+- `STATE_ENDED` de konumu siler.
+- En fazla 50 kayıt tutulur; en eskisi düşer, tekrar izlenen kayıt en yeniye
+  taşınır.
+
+**Clip'ler kapsam dışı.** Clip'ler saniyeler sürüyor ve oynatıcı onları
+`REPEAT_MODE_ONE` ile döngüye alıyor; döngüdeki bir clip'in "kaldığı yer"i
+yok. Süre eşiği zaten hepsini eliyor, dolayısıyla clip oynatıcısına hiç kod
+eklenmedi.
+
+**Yazma oynatma sırasında yapılıyor**, ekran kapanırken değil: ekranın
+ViewModel scope'u kapanışta iptal ediliyor ve o sırada başlatılan bir yazma
+bitmeyebilir. Beş saniyede bir yazmak, kullanıcının bıraktığı yere yeterince
+yakın.
+
+## Gerekçe
+
+Elenen alternatif: konumu uygulama ömrü boyunca yaşayan bir coroutine
+scope'una yazmak. Bir singleton scope'u yalnızca bunun için eklemek, beş
+saniyelik periyodik yazmanın zaten çözdüğü bir sorun için fazlaydı.

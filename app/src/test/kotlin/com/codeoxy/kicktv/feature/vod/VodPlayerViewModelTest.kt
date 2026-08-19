@@ -3,6 +3,7 @@ package com.codeoxy.kicktv.feature.vod
 import app.cash.turbine.test
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.videos.VideoSource
+import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.videos.VideosRepository
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -22,6 +23,7 @@ import org.junit.Test
 class VodPlayerViewModelTest {
 
     private val repository = mockk<VideosRepository>()
+    private val positions = mockk<PlaybackPositionsRepository>(relaxed = true)
 
     @Before
     fun setUp() {
@@ -43,7 +45,7 @@ class VodPlayerViewModelTest {
     fun `a resolved VOD emits Success carrying the playable source`() = runTest {
         coEvery { repository.getVideoSource("abc-123") } returns source("abc-123")
 
-        val viewModel = VodPlayerViewModel(repository)
+        val viewModel = VodPlayerViewModel(repository, positions)
         viewModel.load("abc-123")
 
         viewModel.state.test {
@@ -63,7 +65,7 @@ class VodPlayerViewModelTest {
         // Error, otherwise the screen sits on Loading forever.
         coEvery { repository.getVideoSource("gone") } returns null
 
-        val viewModel = VodPlayerViewModel(repository)
+        val viewModel = VodPlayerViewModel(repository, positions)
         viewModel.load("gone")
 
         viewModel.state.test {
@@ -73,7 +75,7 @@ class VodPlayerViewModelTest {
 
     @Test
     fun `state starts at Loading before load is called`() = runTest {
-        val viewModel = VodPlayerViewModel(repository)
+        val viewModel = VodPlayerViewModel(repository, positions)
 
         viewModel.state.test {
             assertTrue(awaitItem() is UiState.Loading)
@@ -85,7 +87,7 @@ class VodPlayerViewModelTest {
         coEvery { repository.getVideoSource("first") } returns source("first")
         coEvery { repository.getVideoSource("second") } returns source("second")
 
-        val viewModel = VodPlayerViewModel(repository)
+        val viewModel = VodPlayerViewModel(repository, positions)
         viewModel.load("first")
 
         viewModel.state.test {
@@ -106,7 +108,7 @@ class VodPlayerViewModelTest {
         coEvery { repository.getVideoSource("first") } returns source("first")
         coEvery { repository.getVideoSource("broken") } returns null
 
-        val viewModel = VodPlayerViewModel(repository)
+        val viewModel = VodPlayerViewModel(repository, positions)
         viewModel.load("first")
 
         viewModel.state.test {

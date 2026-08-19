@@ -9,6 +9,7 @@ import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.chat.ChatRepository
 import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
+import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.search.SearchRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import com.codeoxy.kicktv.data.update.ApkInstaller
@@ -72,6 +73,13 @@ object RepositoryModule {
     @Singleton
     fun provideVideosRepository(webApi: KickWebApi): VideosRepository =
         VideosRepository(webApi)
+
+    @Provides
+    @Singleton
+    fun providePlaybackPositionsRepository(
+        dataStore: DataStore<Preferences>,
+        json: Json,
+    ): PlaybackPositionsRepository = PlaybackPositionsRepository(dataStore, json)
 
     @Provides
     @Singleton

@@ -3,6 +3,7 @@ package com.codeoxy.kicktv.feature.vod
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.core.ui.UiState
+import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.videos.VideoSource
 import com.codeoxy.kicktv.data.videos.VideosRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,20 +15,47 @@ import javax.inject.Inject
 @HiltViewModel
 class VodPlayerViewModel @Inject constructor(
     private val repository: VideosRepository,
+    private val positions: PlaybackPositionsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState<VideoSource>>(UiState.Loading)
     val state: StateFlow<UiState<VideoSource>> = _state
 
+    /**
+     * Where to start this recording, resolved before the player is built.
+     * Zero means the beginning — which is most of the time, since only a long
+     * recording left part-way through is worth resuming.
+     */
+    private val _resumePositionMs = MutableStateFlow(0L)
+    val resumePositionMs: StateFlow<Long> = _resumePositionMs
+
     fun load(uuid: String) {
         viewModelScope.launch {
             _state.value = UiState.Loading
+            _resumePositionMs.value = positions.positionFor(uuid)
             val source = repository.getVideoSource(uuid)
             _state.value = if (source != null) {
                 UiState.Success(source)
             } else {
                 UiState.Error("Yayın kaydı yüklenemedi")
             }
+        }
+    }
+
+    /**
+     * Written while the recording plays rather than only when the screen
+     * closes: the ViewModel's scope dies with the screen, and a save started
+     * on the way out is not guaranteed to finish.
+     */
+    fun rememberPosition(uuid: String, positionMs: Long, durationMs: Long) {
+        viewModelScope.launch {
+            runCatching { positions.remember(uuid, positionMs, durationMs) }
+        }
+    }
+
+    fun forgetPosition(uuid: String) {
+        viewModelScope.launch {
+            runCatching { positions.forget(uuid) }
         }
     }
 }

@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 
 private const val OVERLAY_HIDE_DELAY_MS = 4_000L
 private const val PROGRESS_TICK_MS = 500L
+private const val POSITION_SAVE_INTERVAL_MS = 5_000L
 
 @Composable
 fun VodPlayerScreen(
@@ -69,6 +70,7 @@ fun VodPlayerScreen(
     viewModel: VodPlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val resumePositionMs by viewModel.resumePositionMs.collectAsState()
 
     LaunchedEffect(uuid) { viewModel.load(uuid) }
 
@@ -84,13 +86,27 @@ fun VodPlayerScreen(
                 onRetry = { viewModel.load(uuid) },
                 modifier = Modifier.align(Alignment.Center),
             )
-            is UiState.Success -> VodPlayback(source = current.data)
+            is UiState.Success -> VodPlayback(
+                source = current.data,
+                uuid = uuid,
+                resumePositionMs = resumePositionMs,
+                onProgress = { positionMs, durationMs ->
+                    viewModel.rememberPosition(uuid, positionMs, durationMs)
+                },
+                onFinished = { viewModel.forgetPosition(uuid) },
+            )
         }
     }
 }
 
 @Composable
-private fun VodPlayback(source: VideoSource) {
+private fun VodPlayback(
+    source: VideoSource,
+    uuid: String,
+    resumePositionMs: Long,
+    onProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    onFinished: () -> Unit,
+) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(true) }
@@ -121,6 +137,10 @@ private fun VodPlayback(source: VideoSource) {
             // than carrying on out loud.
             setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(source.hlsUrl))
+            // Read once, at build time: a recording opened part-way through
+            // carries on from there instead of restarting a three-hour
+            // broadcast at zero.
+            if (resumePositionMs > 0L) seekTo(resumePositionMs)
             prepare()
             playWhenReady = true
         }
@@ -144,6 +164,8 @@ private fun VodPlayback(source: VideoSource) {
             // app: the picture stops and nothing on screen says why.
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
+                // Watched to the end: the next visit starts at the beginning.
+                if (playbackState == Player.STATE_ENDED) onFinished()
             }
         }
         player.addListener(listener)
@@ -159,6 +181,18 @@ private fun VodPlayback(source: VideoSource) {
     // A TV screensaver would otherwise cut in mid-playback: video isn't
     // input, so nothing else keeps the display awake.
     KeepScreenOn(enabled = isPlaying && !hasError)
+
+    // Saved as it plays rather than on the way out: the screen's ViewModel
+    // scope is cancelled when it closes, so a save started there may never
+    // run. Every few seconds is close enough to where the viewer stopped.
+    LaunchedEffect(player, uuid) {
+        while (true) {
+            delay(POSITION_SAVE_INTERVAL_MS)
+            if (player.isPlaying) {
+                onProgress(player.currentPosition, player.duration)
+            }
+        }
+    }
 
     // Poll rather than listen: Media3 has no per-frame position callback,
     // and twice a second is enough for a scrubber. Only runs while the
