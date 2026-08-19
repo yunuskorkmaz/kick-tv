@@ -29,7 +29,11 @@ private class FakeWebApi(
     private val throwOnLivestreams: Boolean = false,
     private val throwOnChannel: Boolean = false,
 ) : KickWebApi {
+    var featuredCalls = 0
+        private set
+
     override suspend fun getFeaturedLivestreams(lang: String, page: Int): FeaturedLivestreamsResponse {
+        featuredCalls++
         if (throwOnLivestreams) throw java.io.IOException("boom")
         return livestreamsResponse!!
     }
@@ -145,4 +149,66 @@ class ChannelsRepositoryTest {
         assertEquals("https://img/avatar.jpg", result?.avatarUrl)
         assertEquals("https://stream/playlist.m3u8", result?.playbackUrl)
     }
+
+    @Test
+    fun `a page fetched moments ago is served from memory`() = runTest {
+        val webApi = FakeWebApi(livestreamsResponse = oneEntryFeed())
+        val repo = ChannelsRepository(webApi, nowMs = { 0L })
+
+        repo.getFeaturedLivestreams(page = 1)
+        val second = repo.getFeaturedLivestreams(page = 1)
+
+        assertEquals(1, webApi.featuredCalls)
+        assertEquals("elraenn", second.channels.single().slug)
+    }
+
+    @Test
+    fun `a page older than the cache window is fetched again`() = runTest {
+        val webApi = FakeWebApi(livestreamsResponse = oneEntryFeed())
+        var now = 0L
+        val repo = ChannelsRepository(webApi, nowMs = { now })
+
+        repo.getFeaturedLivestreams(page = 1)
+        now = 61_000L
+        repo.getFeaturedLivestreams(page = 1)
+
+        assertEquals(2, webApi.featuredCalls)
+    }
+
+    @Test
+    fun `dropFeaturedCache sends the next read back to the network`() = runTest {
+        val webApi = FakeWebApi(livestreamsResponse = oneEntryFeed())
+        val repo = ChannelsRepository(webApi, nowMs = { 0L })
+
+        repo.getFeaturedLivestreams(page = 1)
+        repo.dropFeaturedCache()
+        repo.getFeaturedLivestreams(page = 1)
+
+        assertEquals(2, webApi.featuredCalls)
+    }
+
+    @Test
+    fun `the cache holds a bounded number of pages`() = runTest {
+        val webApi = FakeWebApi(livestreamsResponse = oneEntryFeed())
+        val repo = ChannelsRepository(webApi, nowMs = { 0L })
+
+        // Nine pages into an eight-page cache: page 1 is the one evicted.
+        repeat(9) { index -> repo.getFeaturedLivestreams(page = index + 1) }
+        repo.getFeaturedLivestreams(page = 9)
+        repo.getFeaturedLivestreams(page = 1)
+
+        assertEquals(10, webApi.featuredCalls)
+    }
+
+    private fun oneEntryFeed() = FeaturedLivestreamsResponse(
+        current_page = 1,
+        data = listOf(
+            LivestreamDto(
+                slug = "elraenn",
+                session_title = "Ranked climb",
+                viewer_count = 1800,
+                categories = listOf(CategoryDto(name = "Just Chatting", slug = "just-chatting")),
+            ),
+        ),
+    )
 }

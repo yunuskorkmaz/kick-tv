@@ -35,7 +35,10 @@ fun HomeScreen(
 
     // Rail's Home press while already here doubles as pull-to-refresh.
     LaunchedEffect(refreshTick) {
-        if (refreshTick > 0) channels.refresh()
+        if (refreshTick > 0) {
+            viewModel.dropCachedPages()
+            channels.refresh()
+        }
     }
 
     // Without this the remote lands on the rail with nothing selected in the

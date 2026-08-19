@@ -43,8 +43,10 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideCategoriesRepository(webApi: KickWebApi): CategoriesRepository =
-        CategoriesRepository(webApi)
+    fun provideCategoriesRepository(
+        webApi: KickWebApi,
+        channelsRepository: ChannelsRepository,
+    ): CategoriesRepository = CategoriesRepository(webApi, channelsRepository)
 
     @Provides
     @Singleton

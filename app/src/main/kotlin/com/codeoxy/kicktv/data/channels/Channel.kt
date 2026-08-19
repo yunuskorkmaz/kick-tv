@@ -10,6 +10,10 @@ data class LiveChannel(
     val categoryName: String?,
     val broadcasterName: String,
     val broadcasterAvatarUrl: String?,
+    // The card shows one category name; the category screen filters the
+    // featured feed on these, so a channel filed under more than one stays
+    // findable under each.
+    val categorySlugs: List<String> = emptyList(),
 )
 
 data class ChannelDetail(

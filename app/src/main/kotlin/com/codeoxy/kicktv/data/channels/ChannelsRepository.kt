@@ -5,23 +5,72 @@ import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.LivestreamDto
 import com.codeoxy.kicktv.data.videos.toVideo
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
+
+// Long enough that opening a category right after browsing home is served
+// from memory, short enough that a live feed is never stale on screen.
+private const val FEATURED_CACHE_TTL_MS = 60_000L
+
+// Roughly the depth a user scrolls before losing interest; the cap is what
+// keeps a long session from holding the whole feed in memory.
+private const val FEATURED_CACHE_MAX_PAGES = 8
 
 class ChannelsRepository @Inject constructor(
     private val webApi: KickWebApi,
+    // Overridable so cache expiry can be tested without waiting a minute.
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
+    private val featuredMutex = Mutex()
+    private val featuredPages = LinkedHashMap<Int, CachedFeaturedPage>()
+
     /**
      * Throws on failure — paging errors are surfaced via Paging's LoadResult.Error
      * (see [com.codeoxy.kicktv.feature.home.LiveChannelsPagingSource]), which lets
      * HomeScreen render a retry UI instead of silently showing an empty grid.
      */
     suspend fun getFeaturedLivestreams(page: Int): LivestreamsPage {
+        cachedFeatured(page)?.let { return it }
+
         val response = webApi.getFeaturedLivestreams(page = page)
-        return LivestreamsPage(
+        val fetched = LivestreamsPage(
             channels = response.data.map { it.toDomain() },
             currentPage = response.current_page,
             hasNextPage = response.next_page_url != null,
         )
+        // Keyed by the page we asked for, not the one the response reports:
+        // a feed that answers with a different current_page must not be
+        // filed under a key nobody will look up.
+        storeFeatured(key = page, page = fetched)
+        return fetched
+    }
+
+    /**
+     * Drops the cached pages so the next read goes to the network. Pressing
+     * Home while already on Home means "show me what is live now", and a
+     * cache that answered that from a minute ago would make the button look
+     * broken.
+     */
+    suspend fun dropFeaturedCache() {
+        featuredMutex.withLock { featuredPages.clear() }
+    }
+
+    private suspend fun cachedFeatured(page: Int): LivestreamsPage? = featuredMutex.withLock {
+        val cached = featuredPages[page] ?: return@withLock null
+        if (nowMs() - cached.fetchedAtMs > FEATURED_CACHE_TTL_MS) {
+            featuredPages.remove(page)
+            null
+        } else {
+            cached.page
+        }
+    }
+
+    private suspend fun storeFeatured(key: Int, page: LivestreamsPage) = featuredMutex.withLock {
+        featuredPages[key] = CachedFeaturedPage(page, nowMs())
+        while (featuredPages.size > FEATURED_CACHE_MAX_PAGES) {
+            featuredPages.remove(featuredPages.keys.first())
+        }
     }
 
     suspend fun getChannelDetail(slug: String): ChannelDetail? = try {
@@ -68,6 +117,8 @@ class ChannelsRepository @Inject constructor(
     }
 }
 
+private class CachedFeaturedPage(val page: LivestreamsPage, val fetchedAtMs: Long)
+
 // Internal (not private) — reused by CategoriesRepository, which maps the
 // same featured-livestreams shape filtered by subcategory.
 internal fun LivestreamDto.toDomain() = LiveChannel(
@@ -78,6 +129,7 @@ internal fun LivestreamDto.toDomain() = LiveChannel(
     categoryName = categories.firstOrNull()?.name,
     broadcasterName = channel?.user?.username ?: slug,
     broadcasterAvatarUrl = channel?.user?.avatarUrl,
+    categorySlugs = categories.mapNotNull { it.slug },
 )
 
 private fun ChannelDto.toDomain() = ChannelDetail(
