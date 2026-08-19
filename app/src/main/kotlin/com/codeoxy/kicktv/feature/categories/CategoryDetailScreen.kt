@@ -61,8 +61,11 @@ fun CategoryDetailScreen(
     val gridFocus = rememberGridFocus()
     val hasItems = channels.itemCount > 0
     val showsError = refreshState is LoadState.Error
-    LaunchedEffect(hasItems, showsError) {
-        if (hasItems && !showsError) gridFocus.restore()
+    // Keyed on the dialog closing too: answering it leaves nothing focused,
+    // and focus then falls to the rail — the very thing the grid's focus
+    // memory exists to prevent.
+    LaunchedEffect(hasItems, showsError, pendingFavorite == null) {
+        if (hasItems && !showsError && pendingFavorite == null) gridFocus.restore()
     }
 
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
