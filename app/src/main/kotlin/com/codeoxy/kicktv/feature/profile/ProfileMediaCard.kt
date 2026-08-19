@@ -111,12 +111,27 @@ fun ProfileMediaCard(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .height(WATCHED_LINE_HEIGHT)
-                            .background(Color.Black.copy(alpha = 0.55f)),
+                            // The track is what says "you started this" when
+                            // the progress itself is a sliver: a five-hour
+                            // broadcast watched for twenty-five minutes is
+                            // eight percent of the card, and a dark track on
+                            // a dark thumbnail showed nothing at all.
+                            .background(KickColors.TextSecondary.copy(alpha = 0.55f)),
                     ) {
                         Box(
                             Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(watchedFraction.coerceIn(0f, 1f))
+                                // Floored so "started" is always legible.
+                                // Broadcasts run for hours: twenty-five
+                                // minutes into a five-hour stream is eight
+                                // percent, and a minute in is half of one —
+                                // truthful widths that show the viewer
+                                // nothing. Below the floor the bar says
+                                // "you have been here", which is the part
+                                // that matters.
+                                .fillMaxWidth(
+                                    watchedFraction.coerceIn(MIN_VISIBLE_WATCHED_FRACTION, 1f),
+                                )
                                 .background(KickColors.Accent),
                         )
                     }
@@ -135,4 +150,6 @@ fun ProfileMediaCard(
 }
 
 // Thin enough to read as a mark on the picture rather than part of the card.
-private val WATCHED_LINE_HEIGHT = 3.dp
+private val WATCHED_LINE_HEIGHT = 5.dp
+
+private const val MIN_VISIBLE_WATCHED_FRACTION = 0.04f
