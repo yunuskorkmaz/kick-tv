@@ -14,8 +14,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -43,12 +44,25 @@ class FavoritesViewModel @Inject constructor(
     private var lastSortOrder: FavoritesSortOrder = FavoritesSortOrder.LIVE_FIRST
 
     init {
-        // Re-fetches live status whenever the favorites list or sort
-        // preference changes — a toggle elsewhere or a settings change is
-        // reflected without the user having to leave and come back.
-        combine(favoritesRepository.favorites, settingsRepository.settings) { favorites, settings ->
-            favorites to settings.favoritesSortOrder
-        }.onEach { (favorites, sortOrder) -> refresh(favorites, sortOrder) }
+        // Sort order first: it decides how the first fetched list is ordered,
+        // and collecting it after would order that list twice.
+        settingsRepository.settings
+            .map { it.favoritesSortOrder }
+            .distinctUntilChanged()
+            .onEach { sortOrder ->
+                lastSortOrder = sortOrder
+                // Sorting is a local rearrangement of what is already on
+                // screen. Re-fetching every channel's live status because the
+                // user picked "alphabetical" would be a screenful of requests
+                // for a decision the network has no say in.
+                resort(sortOrder)
+            }
+            .launchIn(viewModelScope)
+
+        // Re-fetches live status whenever the favorites list changes — a
+        // toggle elsewhere is reflected without leaving and coming back.
+        favoritesRepository.favorites
+            .onEach { favorites -> refresh(favorites, lastSortOrder) }
             .launchIn(viewModelScope)
     }
 
@@ -56,9 +70,13 @@ class FavoritesViewModel @Inject constructor(
         viewModelScope.launch { refresh(lastFavorites, lastSortOrder) }
     }
 
+    private fun resort(sortOrder: FavoritesSortOrder) {
+        val current = _state.value as? UiState.Success ?: return
+        _state.value = UiState.Success(sortFavorites(current.data, sortOrder))
+    }
+
     private suspend fun refresh(favorites: List<FavoriteChannel>, sortOrder: FavoritesSortOrder) {
         lastFavorites = favorites
-        lastSortOrder = sortOrder
 
         if (favorites.isEmpty()) {
             _state.value = UiState.Success(emptyList())
@@ -74,17 +92,22 @@ class FavoritesViewModel @Inject constructor(
         val statuses = coroutineScope {
             favorites.map { favorite ->
                 async {
-                    // getChannelDetail is fail-soft (returns null on error) —
-                    // a channel we can't refresh still shows using its cached
+                    // Only the live half is asked for: the name and avatar on
+                    // screen come from the local snapshot anyway, so pulling
+                    // the whole channel document per favourite was paying for
+                    // a list of past broadcasts nobody here reads.
+                    //
+                    // getLiveStatus is fail-soft (returns null on error) — a
+                    // channel we can't refresh still shows using its cached
                     // snapshot, just as not-live, rather than disappearing.
-                    val detail = channelsRepository.getChannelDetail(favorite.slug)
-                    detail to FavoriteChannelStatus(
+                    val live = channelsRepository.getLiveStatus(favorite.slug)
+                    live to FavoriteChannelStatus(
                         slug = favorite.slug,
-                        username = detail?.username ?: favorite.username,
-                        avatarUrl = detail?.avatarUrl ?: favorite.avatarUrl,
-                        isLive = detail?.isLive ?: false,
-                        liveViewerCount = detail?.liveViewerCount ?: 0,
-                        liveTitle = detail?.liveTitle,
+                        username = favorite.username,
+                        avatarUrl = favorite.avatarUrl,
+                        isLive = live?.isLive ?: false,
+                        liveViewerCount = live?.viewerCount ?: 0,
+                        liveTitle = live?.title,
                     )
                 }
             }.awaitAll()
@@ -92,7 +115,7 @@ class FavoritesViewModel @Inject constructor(
         // Every single channel failed to refresh (e.g. no network) — showing
         // them all as "offline" would be a silently wrong result, not a
         // fail-soft one. Surface it as a real error with retry instead.
-        if (statuses.all { (detail, _) -> detail == null }) {
+        if (statuses.all { (live, _) -> live == null }) {
             _state.value = UiState.Error("Favoriler yüklenemedi")
             return
         }

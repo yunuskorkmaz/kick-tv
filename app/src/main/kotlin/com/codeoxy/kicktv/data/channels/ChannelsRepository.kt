@@ -32,6 +32,26 @@ class ChannelsRepository @Inject constructor(
     }
 
     /**
+     * Live status only, from the lightweight livestream endpoint. Returns
+     * null on failure — every caller (viewer counter, favourites list) treats
+     * a missing status as "can't tell right now" rather than an error screen.
+     *
+     * A channel that is offline answers with an empty payload, which is an
+     * answer and not a failure: that maps to a not-live status.
+     */
+    suspend fun getLiveStatus(slug: String): LiveStatus? = try {
+        val live = webApi.getLivestreamStatus(slug).data
+        LiveStatus(
+            isLive = live?.is_live ?: false,
+            viewerCount = live?.viewer_count ?: 0,
+            title = live?.session_title,
+        )
+    } catch (e: Exception) {
+        Log.w("ChannelsRepository", "Failed to load live status for $slug", e)
+        null
+    }
+
+    /**
      * Detail plus past broadcasts from a single request. Both live in the same
      * payload, so the profile screen must not ask for them one at a time —
      * that fetched the whole channel document twice per open.

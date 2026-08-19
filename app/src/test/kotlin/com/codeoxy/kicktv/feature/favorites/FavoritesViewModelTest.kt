@@ -2,18 +2,20 @@ package com.codeoxy.kicktv.feature.favorites
 
 import app.cash.turbine.test
 import com.codeoxy.kicktv.core.ui.UiState
-import com.codeoxy.kicktv.data.channels.ChannelDetail
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
+import com.codeoxy.kicktv.data.channels.LiveStatus
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
 import com.codeoxy.kicktv.data.settings.Settings
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -42,10 +44,10 @@ class FavoritesViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun detail(slug: String, username: String, isLive: Boolean, viewerCount: Int = 0) = ChannelDetail(
-        slug = slug, username = username, avatarUrl = null, bannerUrl = null,
-        followersCount = 0, isLive = isLive, liveViewerCount = viewerCount,
-        liveTitle = if (isLive) "Live now" else null, playbackUrl = null,
+    private fun live(isLive: Boolean, viewerCount: Int = 0) = LiveStatus(
+        isLive = isLive,
+        viewerCount = viewerCount,
+        title = if (isLive) "Live now" else null,
     )
 
     @Test
@@ -72,9 +74,9 @@ class FavoritesViewModelTest {
             ),
         )
         every { settingsRepository.settings } returns flowOf(Settings(favoritesSortOrder = FavoritesSortOrder.LIVE_FIRST))
-        coEvery { channelsRepository.getChannelDetail("zeta") } returns detail("zeta", "zeta", isLive = false)
-        coEvery { channelsRepository.getChannelDetail("alraenn") } returns detail("alraenn", "alraenn", isLive = true, viewerCount = 500)
-        coEvery { channelsRepository.getChannelDetail("beta") } returns detail("beta", "beta", isLive = true, viewerCount = 200)
+        coEvery { channelsRepository.getLiveStatus("zeta") } returns live(isLive = false)
+        coEvery { channelsRepository.getLiveStatus("alraenn") } returns live(isLive = true, viewerCount = 500)
+        coEvery { channelsRepository.getLiveStatus("beta") } returns live(isLive = true, viewerCount = 200)
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -94,8 +96,8 @@ class FavoritesViewModelTest {
             ),
         )
         every { settingsRepository.settings } returns flowOf(Settings(favoritesSortOrder = FavoritesSortOrder.ALPHABETICAL))
-        coEvery { channelsRepository.getChannelDetail("zeta") } returns detail("zeta", "zeta", isLive = true)
-        coEvery { channelsRepository.getChannelDetail("alraenn") } returns detail("alraenn", "alraenn", isLive = false)
+        coEvery { channelsRepository.getLiveStatus("zeta") } returns live(isLive = true)
+        coEvery { channelsRepository.getLiveStatus("alraenn") } returns live(isLive = false)
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -114,8 +116,8 @@ class FavoritesViewModelTest {
             ),
         )
         every { settingsRepository.settings } returns flowOf(Settings())
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns null
-        coEvery { channelsRepository.getChannelDetail("sofia") } returns detail("sofia", "sofia", isLive = false)
+        coEvery { channelsRepository.getLiveStatus("elraenn") } returns null
+        coEvery { channelsRepository.getLiveStatus("sofia") } returns live(isLive = false)
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -134,7 +136,7 @@ class FavoritesViewModelTest {
             listOf(FavoriteChannel(slug = "elraenn", username = "elraenn")),
         )
         every { settingsRepository.settings } returns flowOf(Settings())
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returns null
+        coEvery { channelsRepository.getLiveStatus("elraenn") } returns null
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
 
@@ -151,9 +153,9 @@ class FavoritesViewModelTest {
         every { settingsRepository.settings } returns flowOf(Settings())
         // Viewer count differs between calls so the re-fetch produces a
         // genuinely new Success value instead of an equal (deduped) one.
-        coEvery { channelsRepository.getChannelDetail("elraenn") } returnsMany listOf(
-            detail("elraenn", "elraenn", isLive = true, viewerCount = 100),
-            detail("elraenn", "elraenn", isLive = true, viewerCount = 200),
+        coEvery { channelsRepository.getLiveStatus("elraenn") } returnsMany listOf(
+            live(isLive = true, viewerCount = 100),
+            live(isLive = true, viewerCount = 200),
         )
 
         val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
@@ -167,5 +169,32 @@ class FavoritesViewModelTest {
             assertTrue(second is UiState.Success)
             assertEquals(200, (second as UiState.Success).data.single().liveViewerCount)
         }
+    }
+
+    @Test
+    fun `changing the sort order re-sorts in place without re-fetching live status`() = runTest {
+        every { favoritesRepository.favorites } returns flowOf(
+            listOf(
+                FavoriteChannel(slug = "zeta", username = "zeta"),
+                FavoriteChannel(slug = "alraenn", username = "alraenn"),
+            ),
+        )
+        val settings = MutableStateFlow(Settings(favoritesSortOrder = FavoritesSortOrder.LIVE_FIRST))
+        every { settingsRepository.settings } returns settings
+        coEvery { channelsRepository.getLiveStatus("zeta") } returns live(isLive = true)
+        coEvery { channelsRepository.getLiveStatus("alraenn") } returns live(isLive = false)
+
+        val viewModel = FavoritesViewModel(favoritesRepository, settingsRepository, channelsRepository)
+
+        viewModel.state.test {
+            assertEquals(listOf("zeta", "alraenn"), (awaitItem() as UiState.Success).data.map { it.slug })
+
+            settings.value = Settings(favoritesSortOrder = FavoritesSortOrder.ALPHABETICAL)
+
+            assertEquals(listOf("alraenn", "zeta"), (awaitItem() as UiState.Success).data.map { it.slug })
+        }
+        // One fetch per channel for the initial list; the sort change added none.
+        coVerify(exactly = 1) { channelsRepository.getLiveStatus("zeta") }
+        coVerify(exactly = 1) { channelsRepository.getLiveStatus("alraenn") }
     }
 }

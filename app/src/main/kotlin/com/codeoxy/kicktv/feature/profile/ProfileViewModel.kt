@@ -96,10 +96,15 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Polled while the player is open, so it asks the livestream endpoint
+     * rather than re-downloading the whole channel document (past broadcasts
+     * included) every 30 seconds for one number.
+     */
     fun refreshViewerCount(slug: String) {
         viewModelScope.launch {
-            repository.getChannelDetail(slug)?.let {
-                _liveViewerCount.value = it.liveViewerCount
+            repository.getLiveStatus(slug)?.let {
+                _liveViewerCount.value = it.viewerCount
             }
         }
     }

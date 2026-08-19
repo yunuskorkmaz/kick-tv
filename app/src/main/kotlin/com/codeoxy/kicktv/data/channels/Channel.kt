@@ -39,3 +39,17 @@ data class ChannelPage(
     val detail: ChannelDetail,
     val videos: List<Video>,
 )
+
+/**
+ * The live half of a channel on its own: whether it is broadcasting, how many
+ * are watching and under what title.
+ *
+ * The full channel document answers this too, but it drags every past
+ * broadcast along with it — far too much to re-download every 30 seconds for
+ * a viewer counter, or once per channel for a screen full of favourites.
+ */
+data class LiveStatus(
+    val isLive: Boolean,
+    val viewerCount: Int,
+    val title: String?,
+)
