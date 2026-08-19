@@ -10,6 +10,7 @@ import com.codeoxy.kicktv.data.clips.Clip
 import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
+import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.videos.Video
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
@@ -25,6 +26,7 @@ class ProfileViewModel @Inject constructor(
     private val repository: ChannelsRepository,
     private val favoritesRepository: FavoritesRepository,
     private val clipsRepository: ClipsRepository,
+    private val positions: PlaybackPositionsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState<ChannelDetail>>(UiState.Loading)
@@ -46,6 +48,14 @@ class ProfileViewModel @Inject constructor(
 
     private val _videos = MutableStateFlow<List<Video>?>(null)
     val videos: StateFlow<List<Video>?> = _videos
+
+    /**
+     * How far through each recording the viewer got, keyed by uuid, 0..1.
+     * This is the only place the resumed position from 0009 is visible: the
+     * card draws it as a line under the thumbnail.
+     */
+    private val _watchedFractions = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val watchedFractions: StateFlow<Map<String, Float>> = _watchedFractions
 
     /**
      * Profile screen load: one channel request (detail + past broadcasts come
@@ -75,6 +85,7 @@ class ProfileViewModel @Inject constructor(
             // Stays null when the channel request failed, so the tab hides
             // itself rather than claiming the channel has no past broadcasts.
             _videos.value = page?.videos
+            _watchedFractions.value = watchedFractionsFor(page?.videos.orEmpty())
         }
     }
 
@@ -102,6 +113,17 @@ class ProfileViewModel @Inject constructor(
      * endpoint answers 401 to this app, so there is nothing cheaper that
      * works (measured 2026-08-19, see constraints).
      */
+    private suspend fun watchedFractionsFor(videos: List<Video>): Map<String, Float> {
+        val positions = runCatching { positions.positionsFor(videos.map { it.uuid }) }
+            .getOrDefault(emptyMap())
+        return videos.mapNotNull { video ->
+            val positionMs = positions[video.uuid] ?: return@mapNotNull null
+            val durationMs = video.durationSeconds * 1_000L
+            if (durationMs <= 0L) return@mapNotNull null
+            video.uuid to (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+        }.toMap()
+    }
+
     fun refreshViewerCount(slug: String) {
         viewModelScope.launch {
             repository.getChannelDetail(slug)?.let {

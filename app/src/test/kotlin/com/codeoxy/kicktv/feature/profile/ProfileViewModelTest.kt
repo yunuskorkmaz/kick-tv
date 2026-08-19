@@ -10,6 +10,7 @@ import com.codeoxy.kicktv.data.clips.ClipsPage
 import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
+import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.videos.Video
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -37,8 +38,9 @@ class ProfileViewModelTest {
     private val channelsRepository = mockk<ChannelsRepository>()
     private val favoritesRepository = mockk<FavoritesRepository>()
     private val clipsRepository = mockk<ClipsRepository>()
+    private val positions = mockk<PlaybackPositionsRepository>(relaxed = true)
 
-    private fun viewModel() = ProfileViewModel(channelsRepository, favoritesRepository, clipsRepository)
+    private fun viewModel() = ProfileViewModel(channelsRepository, favoritesRepository, clipsRepository, positions)
 
     @Before
     fun setUp() {

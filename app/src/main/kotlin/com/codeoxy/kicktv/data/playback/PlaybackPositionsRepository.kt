@@ -27,6 +27,16 @@ class PlaybackPositionsRepository @Inject constructor(
     /** Milliseconds to resume from, or 0 for "start at the beginning". */
     suspend fun positionFor(id: String): Long = positions()[id] ?: 0L
 
+    /**
+     * The same answer for a whole list, in one read — a profile shows twenty
+     * recordings at a time and each of those is the same stored map.
+     */
+    suspend fun positionsFor(ids: Collection<String>): Map<String, Long> {
+        if (ids.isEmpty()) return emptyMap()
+        val stored = positions()
+        return ids.mapNotNull { id -> stored[id]?.let { id to it } }.toMap()
+    }
+
     suspend fun remember(id: String, positionMs: Long, durationMs: Long) {
         if (!isWorthRemembering(positionMs, durationMs)) {
             forget(id)
