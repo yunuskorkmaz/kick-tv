@@ -100,9 +100,14 @@ private const val FOCUS_HANDOVER_GRACE_MS = 120L
 // Focus lands here for a moment whenever a screen is torn down and its
 // replacement has nothing focusable yet — coming back from a player, most
 // visibly. Expanding on that made the rail open and shut on its own while
-// the user was looking somewhere else. Deliberate travel into the rail
-// outlasts this; a handover does not.
-private const val FOCUS_ARRIVAL_GRACE_MS = 180L
+// the user was looking somewhere else.
+//
+// The window has to outlast the slowest such handover, and that is decided
+// by the box: a TV stick takes longer to compose a grid than a development
+// emulator does, and 180ms was enough for the emulator but not for the
+// living room. Deliberate travel into the rail outlasts any of it — the
+// item highlights immediately either way, only the labels wait.
+private const val FOCUS_ARRIVAL_GRACE_MS = 500L
 
 /**
  * Android TV Home-style rail: collapsed to icons-only, expands to show
