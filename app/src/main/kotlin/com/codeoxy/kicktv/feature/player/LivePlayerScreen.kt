@@ -23,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -158,6 +159,10 @@ private fun LivePlayback(
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(false) }
+    // Bumped by every press while the overlay is up, so the hide timer starts
+    // over. Without it the overlay walks out from under the user halfway to
+    // the chat button.
+    var overlayInteraction by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
     // Integration point for the chat overlay task: state + a place on
@@ -225,7 +230,7 @@ private fun LivePlayback(
 
     // Overlay: any key summons it, 5s of quiet dismisses it, Back closes it
     // before it ever exits the screen.
-    LaunchedEffect(overlayVisible) {
+    LaunchedEffect(overlayVisible, overlayInteraction) {
         if (overlayVisible) {
             delay(OVERLAY_HIDE_DELAY_MS)
             overlayVisible = false
@@ -267,10 +272,19 @@ private fun LivePlayback(
                     Key.DirectionLeft, Key.DirectionRight,
                     Key.DirectionCenter, Key.Enter,
                 )
-                if (!overlayVisible && !hasError && summons && event.type == KeyEventType.KeyDown) {
-                    overlayVisible = true
-                    true
+                if (event.type != KeyEventType.KeyDown || hasError) {
+                    false
+                } else if (!overlayVisible) {
+                    if (summons) {
+                        overlayVisible = true
+                        true
+                    } else {
+                        false
+                    }
                 } else {
+                    // Overlay already up: the press belongs to whatever has
+                    // focus, it just also keeps the overlay alive.
+                    overlayInteraction++
                     false
                 }
             }

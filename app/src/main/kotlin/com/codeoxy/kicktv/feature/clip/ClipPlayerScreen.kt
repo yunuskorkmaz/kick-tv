@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,6 +99,9 @@ private fun ClipPlayback(clip: Clip, videoUrl: String) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(true) }
+    // Bumped by every press while the controls are up, so the hide timer
+    // starts over rather than running out mid-use.
+    var overlayInteraction by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
 
@@ -139,7 +143,7 @@ private fun ClipPlayback(clip: Clip, videoUrl: String) {
     // input, so nothing else keeps the display awake.
     KeepScreenOn(enabled = isPlaying && !hasError)
 
-    LaunchedEffect(overlayVisible, isPlaying) {
+    LaunchedEffect(overlayVisible, isPlaying, overlayInteraction) {
         // Keep the controls up while paused — that's when the user is most
         // likely reading them.
         if (overlayVisible && isPlaying) {
@@ -173,12 +177,14 @@ private fun ClipPlayback(clip: Clip, videoUrl: String) {
                     Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
                         if (player.isPlaying) player.pause() else player.play()
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     // Clips are seconds long, so there's no seek ladder here
                     // (unlike the VOD player) — arrows just summon the info.
                     Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> {
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     else -> false

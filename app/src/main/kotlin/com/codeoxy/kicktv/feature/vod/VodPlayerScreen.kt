@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,6 +92,9 @@ private fun VodPlayback(source: VideoSource) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
     var overlayVisible by remember { mutableStateOf(true) }
+    // Bumped by every press while the controls are up, so the hide timer
+    // starts over rather than running out mid-use.
+    var overlayInteraction by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -152,7 +156,7 @@ private fun VodPlayback(source: VideoSource) {
         }
     }
 
-    LaunchedEffect(overlayVisible, isPlaying) {
+    LaunchedEffect(overlayVisible, isPlaying, overlayInteraction) {
         // Keep the controls up while paused — that's when the user is most
         // likely reading them.
         if (overlayVisible && isPlaying) {
@@ -197,11 +201,13 @@ private fun VodPlayback(source: VideoSource) {
                     Key.DirectionRight -> {
                         lastSeekLabel = player.seekBy(progressiveSeek, direction = 1)
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     Key.DirectionLeft -> {
                         lastSeekLabel = player.seekBy(progressiveSeek, direction = -1)
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
@@ -210,10 +216,12 @@ private fun VodPlayback(source: VideoSource) {
                         // arrow starts back at the smallest step.
                         progressiveSeek.reset()
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     Key.DirectionUp, Key.DirectionDown -> {
                         overlayVisible = true
+                        overlayInteraction++
                         true
                     }
                     else -> false
