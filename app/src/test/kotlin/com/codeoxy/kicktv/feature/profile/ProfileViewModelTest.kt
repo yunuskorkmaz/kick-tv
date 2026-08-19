@@ -46,6 +46,7 @@ class ProfileViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { favoritesRepository.favoriteSlugs } returns flowOf(emptySet())
+        every { positions.positions } returns flowOf(emptyMap())
         coEvery { clipsRepository.getChannelClips("elraenn") } returns null
     }
 
@@ -186,7 +187,7 @@ class ProfileViewModelTest {
         val untouched = Video(uuid = "v2", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600, views = 0)
         coEvery { channelsRepository.getChannelPage("elraenn") } returns
             ChannelPage(detail = detail, videos = listOf(halfWatched, untouched))
-        coEvery { positions.positionsFor(listOf("v1", "v2")) } returns mapOf("v1" to 1_800_000L)
+        every { positions.positions } returns flowOf(mapOf("v1" to 1_800_000L))
 
         val viewModel = viewModel()
         viewModel.load("elraenn")
@@ -203,7 +204,7 @@ class ProfileViewModelTest {
         val live = Video(uuid = "v1", title = "Şu an yayında", thumbnailUrl = null, durationSeconds = 0, views = 0)
         coEvery { channelsRepository.getChannelPage("elraenn") } returns
             ChannelPage(detail = detail, videos = listOf(live))
-        coEvery { positions.positionsFor(listOf("v1")) } returns mapOf("v1" to 60_000L)
+        every { positions.positions } returns flowOf(mapOf("v1" to 60_000L))
 
         val viewModel = viewModel()
         viewModel.load("elraenn")

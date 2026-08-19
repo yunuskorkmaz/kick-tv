@@ -4,7 +4,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -24,18 +26,22 @@ class PlaybackPositionsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
     private val json: Json,
 ) {
+    /**
+     * Every stored position, updating as they are written.
+     *
+     * A flow rather than a one-off read because the profile screen outlives
+     * the player it launches: it stays on the back stack while a recording
+     * plays and is not reloaded on the way back, so a value read once at
+     * load time would still say "not started" about the thing just watched.
+     */
+    val positions: Flow<Map<String, Long>> = dataStore.data.map { prefs ->
+        prefs[POSITIONS]?.let { raw ->
+            runCatching { json.decodeFromString(SERIALIZER, raw) }.getOrNull()
+        } ?: emptyMap()
+    }
+
     /** Milliseconds to resume from, or 0 for "start at the beginning". */
     suspend fun positionFor(id: String): Long = positions()[id] ?: 0L
-
-    /**
-     * The same answer for a whole list, in one read — a profile shows twenty
-     * recordings at a time and each of those is the same stored map.
-     */
-    suspend fun positionsFor(ids: Collection<String>): Map<String, Long> {
-        if (ids.isEmpty()) return emptyMap()
-        val stored = positions()
-        return ids.mapNotNull { id -> stored[id]?.let { id to it } }.toMap()
-    }
 
     suspend fun remember(id: String, positionMs: Long, durationMs: Long) {
         if (!isWorthRemembering(positionMs, durationMs)) {
