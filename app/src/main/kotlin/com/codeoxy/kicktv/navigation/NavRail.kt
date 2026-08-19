@@ -97,6 +97,13 @@ private val RAIL_WIDTH_EXPANDED = 220.dp
 // rail items, short enough that leaving the rail still feels immediate.
 private const val FOCUS_HANDOVER_GRACE_MS = 120L
 
+// Focus lands here for a moment whenever a screen is torn down and its
+// replacement has nothing focusable yet — coming back from a player, most
+// visibly. Expanding on that made the rail open and shut on its own while
+// the user was looking somewhere else. Deliberate travel into the rail
+// outlasts this; a handover does not.
+private const val FOCUS_ARRIVAL_GRACE_MS = 180L
+
 /**
  * Android TV Home-style rail: collapsed to icons-only, expands to show
  * labels while any of its items holds D-pad focus, and collapses again the
@@ -119,10 +126,12 @@ fun NavRail(currentRoute: String?, onNavigate: (Destination) -> Unit) {
     var railHasFocus by remember { mutableStateOf(false) }
     var isRailExpanded by remember { mutableStateOf(false) }
 
-    // A frame of "nothing focused" is a handover, not a departure: only a
-    // gap that outlasts it actually means focus left the rail.
+    // A frame either way is a handover, not a decision: only focus that
+    // arrives and stays means the user came here, and only a gap that
+    // outlasts the grace means they left.
     LaunchedEffect(railHasFocus) {
         if (railHasFocus) {
+            delay(FOCUS_ARRIVAL_GRACE_MS)
             isRailExpanded = true
         } else {
             delay(FOCUS_HANDOVER_GRACE_MS)
