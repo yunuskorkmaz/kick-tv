@@ -3,7 +3,8 @@ package com.codeoxy.kicktv.di
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.codeoxy.kicktv.data.categories.CategoriesRepository
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.chat.ChatRepository
@@ -12,6 +13,8 @@ import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.search.SearchRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
+import com.codeoxy.kicktv.data.sync.DeviceIdRepository
+import com.codeoxy.kicktv.data.sync.SyncStampMigration
 import com.codeoxy.kicktv.data.update.ApkInstaller
 import com.codeoxy.kicktv.data.update.UpdateRepository
 import com.codeoxy.kicktv.data.videos.VideosRepository
@@ -26,16 +29,23 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
-
 @Module
 @InstallIn(SingletonComponent::class)
 object RepositoryModule {
 
+    // Built through the factory rather than the `preferencesDataStore`
+    // delegate so the sync stamp migration can be handed the same Json the
+    // repositories use. The file name is unchanged, so an existing install
+    // opens its existing store.
     @Provides
     @Singleton
-    fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
-        context.settingsDataStore
+    fun provideDataStore(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        migrations = listOf(SyncStampMigration(json)),
+        produceFile = { context.preferencesDataStoreFile("settings") },
+    )
 
     @Provides
     @Singleton
@@ -58,6 +68,11 @@ object RepositoryModule {
     @Singleton
     fun provideFavoritesRepository(dataStore: DataStore<Preferences>): FavoritesRepository =
         FavoritesRepository(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideDeviceIdRepository(dataStore: DataStore<Preferences>): DeviceIdRepository =
+        DeviceIdRepository(dataStore)
 
     @Provides
     @Singleton

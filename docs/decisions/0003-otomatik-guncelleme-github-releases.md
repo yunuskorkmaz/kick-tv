@@ -3,6 +3,12 @@
 Status: Accepted
 Date: 2026-08-18
 
+> **Not (2026-08-21):** Token'ın yeri ve APK'nın indirilme yolu `0011` ile
+> değişti — istekler artık kendi Worker'ımıza gidiyor ve APK'da hiçbir
+> credential yok. Aşağıdaki `## Token` bölümü ve "401 alınca token'sız tekrar
+> dene" davranışı geçersizdir. Kararın geri kalanı (imza zinciri, sürüm
+> karşılaştırma, `PackageInstaller` yolu, fail-soft denetim) geçerlidir.
+
 ## Bağlam
 
 Uygulama sideload ile dağıtılıyor; Play Store ya da başka bir mağaza yok.
