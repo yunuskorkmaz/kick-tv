@@ -10,3 +10,7 @@ keystore.properties
 *.jks
 *.keystore
 /keystore/
+
+# Cloudflare Worker
+worker/node_modules/
+worker/.wrangler/

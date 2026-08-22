@@ -45,6 +45,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setUpdateServerUrl(url: String) {
+        viewModelScope.launch {
+            runCatching { repository.setUpdateServerUrl(url) }
+                .onFailure { Log.w("SettingsViewModel", "Failed to save update server url", it) }
+        }
+    }
+
     fun setFavoritesSortOrder(order: FavoritesSortOrder) {
         viewModelScope.launch {
             runCatching { repository.setFavoritesSortOrder(order) }

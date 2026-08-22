@@ -6,7 +6,7 @@ Bu dosyadaki her madde bağlayıcıdır. Not değil, kuraldır.
 - **Focus'ta scale animasyonu yok.** Focus göstergesi 2dp `#53FC18` kenarlık + hafif `drawBehind` glow, ~110ms alpha. tv-material bileşenleri focus'ta varsayılan olarak büyür — her `Surface`/`Button` üzerinde `scale`, `focusedScale` vb. `1f`'e sabitlenir. Düşük RAM'li TV kutuları için performans kısıtı.
 - **Her ekranın bir D-pad focus başlangıç noktası olmalı.** Hiçbir şey focus'lu değilken compose olan ekran kumandayı öldürür. Özellikle hata durumu temizlenip retry butonu composition'dan çıktığında dikkat.
 - **Fail-soft, iki kademe.** Birincil içerik (featured feed, kategori listesi) repository'de throw eder ki Paging/ViewModel `UiState.Error` + retry gösterebilsin. Opsiyonel içerik (clip sekmesi, tekil kanal sorgusu) catch eder, log'lar, `null` döner — özellik kendini gizler. Sessiz `catch {}` her iki durumda da yasak.
-- **Credential yok.** Kick OAuth API'si (`/public/v2/*`) kapsam dışı. Her şey belgelenmemiş web endpoint'lerinden (`/api/v1,v2/*`, `/stream/*`) geliyor. Git'e token/anahtar girmez. İstisna: kendi GitHub Release okuma token'ı build sırasında `BuildConfig`'e enjekte edilir, repoya yazılmaz (bkz. `0003`).
+- **Credential yok, gömülü anahtar da yok.** Kick OAuth API'si (`/public/v2/*`) kapsam dışı. Her şey belgelenmemiş web endpoint'lerinden (`/api/v1,v2/*`, `/stream/*`) geliyor. Git'e token/anahtar girmez, **APK'ya da girmez** — istisna yok. GitHub Release okuma token'ı artık uygulamada değil, Worker secret'ında durur (bkz. `0011`); senkron alan sırrı cihazda üretilir ve cihazdan çıkmaz (bkz. `0010`). İstemciye anon key gömdüren her BaaS (Firebase, Supabase, Upstash) bu kuralla elenir.
 - **Renk token'ları sabit.** `KickColors` dışında hard-coded renk yazma. Zemin `#0B0E0F`, yüzey `#14171A`, yükseltilmiş `#1E2225`, vurgu `#53FC18`, vurgu-metin `#0B0E0F`, metin `#F5F5F5` / `#9BA1A6`, canlı `#FF3B30`.
 - **Windows'ta build PowerShell ile.** Git Bash `gradlew`'da cygpath hatası veriyor. `.\gradlew.bat assembleDebug testDebugUnitTest`.
 - **Kategori bazlı canlı yayın ucu yok.** Kategori detayı, `featured-livestreams`
@@ -47,4 +47,20 @@ Bu dosyadaki her madde bağlayıcıdır. Not değil, kuraldır.
   Kural: **odak = dolu beyaz zemin + koyu içerik**, accent yalnızca "açık"
   anlamına gelir. Izgara kartlarında accent kenarlık kalır (orada accent
   başka bir şey demiyor).
-
+- **Senkron ve güncelleme sunucusunun adresi ayarlardan değiştirilebilir.**
+  İkisi ayrı ayar. Sabit bir URL'e gömülü kalmak, servis kapandığı gün kurulu
+  APK'ları hem senkronsuz hem güncellenemez bırakır — ölü token vakasının
+  aynısı (bkz. `0011`). Bu bir kolaylık değil, kararın önkoşulu.
+- **Senkron opsiyonel içerik, ikinci kademe fail-soft.** Hata yakalanır,
+  loglanır, yerelde devam edilir. Senkron yüzünden hiçbir ekran `UiState.Error`
+  göstermez; favori listesini komple hataya çeviren #54 tam olarak buydu.
+- **Host/raid için REST'te veri yok (ölçüm 2026-08-21).** Bir yayıncının şu
+  anda kimi host ettiğini söyleyen bir alan bulunamadı: `api/v1/channels/{slug}`
+  ve `api/v2/channels/{slug}` payload'larında yalnızca `can_host` var, o da
+  "bu kanal host edebilir" yetkisi, "şu an host ediyor" değil.
+  `api/v1,v2/channels/{slug}/host` 404. Geriye tek ihtimal Pusher olayı
+  kalıyor; `chatrooms.{id}.v2`, `chatrooms.{id}`, `channel.{id}`,
+  `channel_{id}` ve `predictions-channel-{id}` kanallarının **beşi de auth'suz
+  abone kabul ediyor** (ölçüldü), yani olay yayınlanıyorsa yakalanabilir —
+  ama gerçek bir host anı yakalanmadan olayın adı ve şekli bilinmiyor.
+  Doğrulanmadan host özelliği yazma.

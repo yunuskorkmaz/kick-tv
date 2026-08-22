@@ -58,6 +58,7 @@ class ProfileViewModelTest {
     private val detail = ChannelDetail(
         slug = "elraenn", username = "elraenn", avatarUrl = null, bannerUrl = null,
         followersCount = 412000, isLive = true, liveViewerCount = 1800,
+        liveCategoryName = null,
         liveTitle = "Ranked climb", playbackUrl = "https://stream/playlist.m3u8",
     )
 

@@ -22,3 +22,6 @@ Bir konuda bilgi ararken önce buraya bak. Aradığın burada yoksa,
 | İkon/banner kaynak dosyaları ve kurulum adımları | `docs/brand/README.md` |
 | Görsel disk cache'i, Kick yanıtlarının cache header'ları, HTTP cache neden yok | `docs/decisions/0008-gorsel-disk-cache-ve-http-cache-olcumu.md` |
 | VOD'da kaldığı yerden devam: eşikler, ne saklanmıyor, clip'lerin dışarıda kalması | `docs/decisions/0009-vod-kaldigi-yerden-devam.md` |
+| Cihazlar arası senkron: alan modeli, eşleştirme kodu, E2E şifreleme, Worker | `docs/decisions/0010-cihazlar-arasi-senkron.md` |
+| Güncelleme Worker üzerinden: token'ın yeri, 302 indirme, kabul edilen bedeller | `docs/decisions/0011-guncelleme-worker-uzerinden.md` |
+| Senkron sunucusu: uçlar, imza formatı, proof-of-work, çalıştırma | `worker/README.md` |

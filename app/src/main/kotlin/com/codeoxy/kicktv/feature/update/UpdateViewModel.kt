@@ -29,6 +29,9 @@ sealed interface UpdateUiState {
     data object CheckFailed : UpdateUiState
 
     data class Available(val update: AvailableUpdate) : UpdateUiState
+
+    /** A debug build; there is nothing this could install. */
+    data object NotForThisBuild : UpdateUiState
     data class Downloading(val progress: Float) : UpdateUiState
 
     /** Handed off to the system installer; the prompt is the user's to accept. */
@@ -54,6 +57,7 @@ class UpdateViewModel @Inject constructor(
     private var launchCheckDone = false
 
     fun checkOnLaunch() {
+        if (!updateRepository.updatesSupported) return
         if (launchCheckDone) return
         launchCheckDone = true
         startCheck(announceUpToDate = false)
@@ -101,6 +105,7 @@ class UpdateViewModel @Inject constructor(
                 is UpdateCheck.Available -> UpdateUiState.Available(result.update)
                 UpdateCheck.UpToDate -> if (announceUpToDate) UpdateUiState.UpToDate else UpdateUiState.Idle
                 UpdateCheck.Failed -> if (announceUpToDate) UpdateUiState.CheckFailed else UpdateUiState.Idle
+                UpdateCheck.NotForThisBuild -> UpdateUiState.NotForThisBuild
             }
         }
     }

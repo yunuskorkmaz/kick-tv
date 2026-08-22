@@ -41,4 +41,8 @@ data class LivestreamStatusDto(
     val is_live: Boolean = false,
     val viewer_count: Int = 0,
     val session_title: String? = null,
+    // Same shape as the featured feed's, and the same reason for taking only
+    // the first: a stream is filed under one thing at a time as far as anyone
+    // watching is concerned.
+    val categories: List<CategoryDto> = emptyList(),
 )

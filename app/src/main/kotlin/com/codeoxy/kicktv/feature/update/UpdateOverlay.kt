@@ -62,7 +62,13 @@ fun UpdateOverlay(viewModel: UpdateViewModel = activityUpdateViewModel()) {
     val current = state
     val isDismissible = current !is UpdateUiState.Downloading
     when (current) {
-        UpdateUiState.Idle, UpdateUiState.Checking, UpdateUiState.UpToDate -> return
+        UpdateUiState.Idle,
+        UpdateUiState.Checking,
+        UpdateUiState.UpToDate,
+        // Settings says so in its own row; a dialog over the stream would be
+        // telling the viewer about a build decision they did not make.
+        UpdateUiState.NotForThisBuild,
+        -> return
         else -> Unit
     }
 

@@ -1,49 +1,60 @@
 package com.codeoxy.kicktv.data.update
 
-import com.codeoxy.kicktv.network.GitHubApi
-import com.codeoxy.kicktv.network.dto.GitHubAssetDto
-import com.codeoxy.kicktv.network.dto.GitHubReleaseDto
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import com.codeoxy.kicktv.data.settings.SettingsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.IOException
 
-private class FakeGitHubApi(
-    private val release: GitHubReleaseDto? = null,
-    private val throwOnCall: Boolean = false,
-) : GitHubApi {
-    override suspend fun getLatestRelease(): GitHubReleaseDto {
-        if (throwOnCall) throw IOException("boom")
-        return release!!
+private class FakePreferencesDataStore : DataStore<Preferences> {
+    private val state = MutableStateFlow(emptyPreferences())
+    override val data = state
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        val next = transform(state.value)
+        state.value = next
+        return next
     }
 }
 
-private fun release(
-    tag: String?,
-    assetName: String? = "kick-tv-release.apk",
-    apiUrl: String? = "https://api.github.com/repos/yunuskorkmaz/kick-tv/releases/assets/1",
-    downloadUrl: String? = "https://github.com/yunuskorkmaz/kick-tv/releases/download/x/app.apk",
-    size: Long = 12_582_912,
-    body: String? = "Yeni: otomatik güncelleme",
-    draft: Boolean = false,
-    prerelease: Boolean = false,
-) = GitHubReleaseDto(
-    tag_name = tag,
-    body = body,
-    draft = draft,
-    prerelease = prerelease,
-    assets = listOf(
-        GitHubAssetDto(
-            name = assetName,
-            url = apiUrl,
-            browser_download_url = downloadUrl,
-            size = size,
-        ),
-    ),
-)
-
 class UpdateRepositoryTest {
+
+    private val server = MockWebServer()
+    private val settings = SettingsRepository(FakePreferencesDataStore())
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    private suspend fun repository(installed: String): UpdateRepository {
+        settings.setUpdateServerUrl(server.url("/").toString().trimEnd('/'))
+        return UpdateRepository(
+            api = UpdateApi(OkHttpClient(), Json),
+            settings = settings,
+            installedVersionName = installed,
+        )
+    }
+
+    private fun enqueueRelease(
+        version: String,
+        notes: String? = "Yeni: otomatik güncelleme",
+        size: Long = 12_582_912,
+    ) {
+        val notesJson = notes?.let { "\"$it\"" } ?: "null"
+        server.enqueue(
+            MockResponse().setBody(
+                """{"version":"$version","notes":$notesJson,"sizeBytes":$size,""" +
+                    """"downloadUrl":"/v1/update/download/$version"}""",
+            ),
+        )
+    }
 
     /**
      * The update on offer, or null when there is none — which is what nearly
@@ -55,121 +66,84 @@ class UpdateRepositoryTest {
 
     @Test
     fun `offers the release when it is newer than what is installed`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("v1.1.0")), installedVersionName = "1.0.0")
+        enqueueRelease("v1.1.0")
 
-        val update = repo.offered()
+        val update = repository(installed = "1.0.0").offered()
 
         assertEquals("1.1.0", update?.versionName)
         assertEquals("Yeni: otomatik güncelleme", update?.releaseNotes)
         assertEquals(12_582_912L, update?.sizeBytes)
+    }
+
+    @Test
+    fun `the download address is made absolute against the configured server`() = runTest {
+        enqueueRelease("v1.1.0")
+
+        val update = repository(installed = "1.0.0").offered()
+
+        // The installer is handed a URL, not a path plus the knowledge of
+        // where the update server is.
         assertEquals(
-            "https://api.github.com/repos/yunuskorkmaz/kick-tv/releases/assets/1",
+            "${server.url("/").toString().trimEnd('/')}/v1/update/download/v1.1.0",
             update?.downloadUrl,
         )
     }
 
     @Test
-    fun `falls back to the browser url when the API asset url is missing`() = runTest {
-        val repo = UpdateRepository(
-            FakeGitHubApi(release("v1.1.0", apiUrl = null)),
-            installedVersionName = "1.0.0",
-        )
+    fun `no credential is sent — the token lives on the server now`() = runTest {
+        enqueueRelease("v1.1.0")
 
-        assertEquals(
-            "https://github.com/yunuskorkmaz/kick-tv/releases/download/x/app.apk",
-            repo.offered()?.downloadUrl,
-        )
+        repository(installed = "1.0.0").offered()
+
+        assertNull(server.takeRequest().getHeader("Authorization"))
     }
 
     @Test
     fun `offers nothing when the release matches the installed version`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("v1.0.0")), installedVersionName = "1.0.0")
+        enqueueRelease("v1.0.0")
 
-        assertNull(repo.offered())
+        assertNull(repository(installed = "1.0.0").offered())
     }
 
     @Test
     fun `offers nothing when the release is older than what is installed`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("v0.9.0")), installedVersionName = "1.0.0")
+        enqueueRelease("v0.9.0")
 
-        assertNull(repo.offered())
+        assertNull(repository(installed = "1.0.0").offered())
     }
 
     @Test
     fun `compares numerically so 1_10_0 beats 1_9_0`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("v1.10.0")), installedVersionName = "1.9.0")
+        enqueueRelease("v1.10.0")
 
-        assertEquals("1.10.0", repo.offered()?.versionName)
+        assertEquals("1.10.0", repository(installed = "1.9.0").offered()?.versionName)
     }
 
     @Test
     fun `a failed check is reported as failed, not as being up to date`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(throwOnCall = true), installedVersionName = "1.0.0")
+        server.enqueue(MockResponse().setResponseCode(503))
 
-        assertEquals(UpdateCheck.Failed, repo.checkForUpdate())
+        assertEquals(UpdateCheck.Failed, repository(installed = "1.0.0").checkForUpdate())
     }
 
     @Test
     fun `nothing newer is reported as up to date, not as a failure`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("v1.0.0")), installedVersionName = "1.0.0")
+        enqueueRelease("v1.0.0")
 
-        assertEquals(UpdateCheck.UpToDate, repo.checkForUpdate())
+        assertEquals(UpdateCheck.UpToDate, repository(installed = "1.0.0").checkForUpdate())
     }
 
     @Test
-    fun `returns null instead of throwing when the endpoint fails`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(throwOnCall = true), installedVersionName = "1.0.0")
+    fun `an unreadable version is not offered anyway`() = runTest {
+        enqueueRelease("nightly")
 
-        assertNull(repo.offered())
+        assertEquals(UpdateCheck.UpToDate, repository(installed = "1.0.0").checkForUpdate())
     }
 
     @Test
-    fun `skips a newer release that has no APK attached`() = runTest {
-        val repo = UpdateRepository(
-            FakeGitHubApi(release("v2.0.0", assetName = "mapping.txt")),
-            installedVersionName = "1.0.0",
-        )
+    fun `an installed version that cannot be parsed stops the check`() = runTest {
+        enqueueRelease("v9.9.9")
 
-        assertNull(repo.offered())
-    }
-
-    @Test
-    fun `skips an APK asset with no download url`() = runTest {
-        val repo = UpdateRepository(
-            FakeGitHubApi(release("v2.0.0", apiUrl = null, downloadUrl = null)),
-            installedVersionName = "1.0.0",
-        )
-
-        assertNull(repo.offered())
-    }
-
-    @Test
-    fun `skips drafts and prereleases`() = runTest {
-        val draft = UpdateRepository(FakeGitHubApi(release("v2.0.0", draft = true)), "1.0.0")
-        val prerelease = UpdateRepository(FakeGitHubApi(release("v2.0.0", prerelease = true)), "1.0.0")
-
-        assertNull(draft.offered())
-        assertNull(prerelease.offered())
-    }
-
-    @Test
-    fun `skips a release whose tag cannot be ordered`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("nightly")), installedVersionName = "1.0.0")
-
-        assertNull(repo.offered())
-    }
-
-    @Test
-    fun `skips the check when the installed version cannot be read`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("v9.9.9")), installedVersionName = "")
-
-        assertNull(repo.offered())
-    }
-
-    @Test
-    fun `drops release notes that are only whitespace`() = runTest {
-        val repo = UpdateRepository(FakeGitHubApi(release("v1.1.0", body = "   ")), "1.0.0")
-
-        assertNull(repo.offered()?.releaseNotes)
+        assertNull(repository(installed = "unknown").offered())
     }
 }

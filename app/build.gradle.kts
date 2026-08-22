@@ -31,19 +31,6 @@ val keystoreProperties = Properties().apply {
 fun keystoreValue(name: String): String? =
     System.getenv("KICKTV_${name.uppercase()}") ?: keystoreProperties.getProperty(name)
 
-// Fine-grained PAT, Contents: Read on this repo only. Never committed —
-// local.properties, -PgithubUpdateToken, or RELEASE_READ_TOKEN. Empty
-// means the in-app updater fail-softs (private Releases return 404).
-val localProperties = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
-}
-val githubUpdateToken = (
-    (findProperty("githubUpdateToken") as String?)
-        ?: System.getenv("RELEASE_READ_TOKEN")
-        ?: localProperties.getProperty("githubUpdateToken")
-        ?: ""
-    ).trim()
-
 android {
     namespace = "com.codeoxy.kicktv"
     compileSdk = 35
@@ -54,11 +41,6 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
-        buildConfigField(
-            "String",
-            "GITHUB_UPDATE_TOKEN",
-            "\"${githubUpdateToken.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
-        )
     }
 
     val releaseStoreFile = keystoreValue("storeFile")?.let { rootProject.file(it) }
@@ -115,6 +97,15 @@ android {
         checkReleaseBuilds = false
         disable += "NullSafeMutableLiveData"
     }
+
+    // Bouncy Castle and jspecify both ship an OSGi manifest under
+    // META-INF/versions/9, and the packager refuses to guess which survives.
+    // Neither is read at runtime.
+    packaging {
+        resources.excludes += setOf(
+            "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+        )
+    }
 }
 
 dependencies {
@@ -145,6 +136,13 @@ dependencies {
     implementation(libs.paging.compose)
 
     implementation(libs.datastore.preferences)
+
+    // Ed25519 and Argon2id, neither of which minSdk 23 has: java.security
+    // only gained Ed25519 at API 33 and never had Argon2. Used through the
+    // lightweight API (Ed25519Signer, Argon2BytesGenerator) rather than as a
+    // JCE provider, so nothing is registered next to Android's own cut-down
+    // copy of Bouncy Castle. R8 keeps the handful of classes that are named.
+    implementation(libs.bouncycastle)
 
     implementation(libs.hilt.android)
     implementation(libs.hilt.navigation.compose)

@@ -3,6 +3,12 @@
 Status: Accepted
 Date: 2026-08-19
 
+> **Not (2026-08-21):** "Konum yalnızca cihazda kalır" kısmı `0010` ile
+> değişti; konumlar opt-in senkronla cihazlar arasında paylaşılıyor. Neyin
+> saklanmaya değer olduğuna dair eşikler ve clip'lerin kapsam dışı kalması
+> aynen geçerlidir. `MAX_REMEMBERED` kesme kuralı senkronda "son güncellenen
+> 50" olur (bkz. `0010`).
+
 ## Bağlam
 
 Üç saatlik bir geçmiş yayını yarıda bırakıp geri dönen kullanıcı, her

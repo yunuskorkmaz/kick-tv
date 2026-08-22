@@ -34,7 +34,7 @@ tekrar eden tuzak orada: `StateFlow` ara `Loading` emisyonunu konfleyip yutuyor,
 - **Networking:** Retrofit + OkHttp. The official OAuth Kick API (`/public/v2/*`) is explicitly out of scope — no developer app registration. Everything goes through undocumented web endpoints (`/api/v1,v2/*`, `/stream/*`)
 - **Video:** Media3 (ExoPlayer) — HLS, quality variants resolved automatically from the master playlist
 - **Chat:** Read-only, via Pusher WebSocket (public app key, no auth) — connected only while the live player screen is open
-- **Local storage:** DataStore for favorites and settings (favorites are local-only by design)
+- **Local storage:** DataStore for favorites and settings. Favorites and VOD positions sync across the user's own TVs via an opt-in, end-to-end encrypted "space" on our own Cloudflare Worker — no account, no key in the APK (see `docs/decisions/0010-cihazlar-arasi-senkron.md`). Settings stay per-device.
 - **Images:** Coil, with a capped memory cache for low-RAM devices
 
 Binding rules live in `docs/constraints.md` (imported above). The design spec covers screen-by-screen behavior, color tokens, and what's deliberately out of scope.

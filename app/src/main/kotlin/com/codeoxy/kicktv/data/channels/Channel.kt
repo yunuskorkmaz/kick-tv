@@ -25,6 +25,13 @@ data class ChannelDetail(
     val isLive: Boolean,
     val liveViewerCount: Int,
     val liveTitle: String?,
+    /**
+     * What the stream is filed under right now — a game, or Just Chatting.
+     * Worth showing and worth re-reading: a broadcaster who starts in one
+     * game and moves to another does not restart the stream, so a category
+     * read once at open is wrong an hour later.
+     */
+    val liveCategoryName: String?,
     val playbackUrl: String?,
 )
 

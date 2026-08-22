@@ -131,8 +131,10 @@ class ApkInstaller(
     ) {
         val request = Request.Builder()
             .url(update.downloadUrl)
-            // Private GitHub assets: the JSON `url` only yields bytes with this
-            // Accept. Harmless on a public browser_download_url.
+            // The update server answers with a redirect to GitHub's own
+            // storage, which OkHttp follows. Nothing is attached to the
+            // request: the credential that reads the release lives on the
+            // server now (see 0011).
             .header("Accept", "application/octet-stream")
             .build()
         downloadClient.newCall(request).execute().use { response ->

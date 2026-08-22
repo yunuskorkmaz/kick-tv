@@ -47,10 +47,7 @@ jobs:
             > keystore.properties
 
       - name: Assemble the signed release
-        env:
-          RELEASE_READ_TOKEN: ${{ secrets.RELEASE_READ_TOKEN }}
         run: |
-          test -n "$RELEASE_READ_TOKEN"
           chmod +x gradlew
           TAG="${GITHUB_REF_NAME#v}"
           ./gradlew assembleRelease -PappVersionName="$TAG"

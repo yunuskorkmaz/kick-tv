@@ -40,6 +40,15 @@ class ProfileViewModel @Inject constructor(
     private val _liveViewerCount = MutableStateFlow<Int?>(null)
     val liveViewerCount: StateFlow<Int?> = _liveViewerCount
 
+    /**
+     * The category as of the last poll. Separate from the one in the loaded
+     * detail because a broadcaster who moves from one game to another does
+     * not restart the stream, so what was read when the player opened stops
+     * being true without anything else changing.
+     */
+    private val _liveCategoryName = MutableStateFlow<String?>(null)
+    val liveCategoryName: StateFlow<String?> = _liveCategoryName
+
     private val _isFavorite = MutableStateFlow(false)
     val isFavorite: StateFlow<Boolean> = _isFavorite
 
@@ -122,18 +131,32 @@ class ProfileViewModel @Inject constructor(
     }
 
     /**
-     * Polled while the player is open. It re-reads the whole channel payload
-     * for one number, which is wasteful — but the lightweight livestream
-     * endpoint answers 401 to this app, so there is nothing cheaper that
-     * works (measured 2026-08-19, see constraints).
+     * Polled while the player is open, for the two things about a live stream
+     * that change under it: how many people are watching and what it is
+     * filed under.
+     *
+     * It re-reads the whole channel payload, which is wasteful for two
+     * fields — but the lightweight livestream endpoint answers 401 to this
+     * app, so there is nothing cheaper that works (measured 2026-08-19, see
+     * constraints). Since the whole document arrives anyway, reading the
+     * category out of it costs nothing extra.
      */
-    fun refreshViewerCount(slug: String) {
+    fun refreshLiveInfo(slug: String, minAgeMs: Long = 0L) {
+        // The overlay asks on every open, and someone tapping around opens it
+        // repeatedly; a read from a few seconds ago is still the answer.
+        val age = System.currentTimeMillis() - lastLiveInfoAt
+        if (minAgeMs > 0 && age < minAgeMs) return
+        lastLiveInfoAt = System.currentTimeMillis()
+
         viewModelScope.launch {
             repository.getChannelDetail(slug)?.let {
                 _liveViewerCount.value = it.liveViewerCount
+                _liveCategoryName.value = it.liveCategoryName
             }
         }
     }
+
+    private var lastLiveInfoAt = 0L
 
     fun toggleFavorite(detail: ChannelDetail) {
         viewModelScope.launch {

@@ -1,0 +1,29 @@
+name = "kick-tv-sync"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# No observability block on purpose. The decision is that this Worker keeps
+# no request log of its own (0011); switching Cloudflare's own logging on
+# would quietly undo that.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kick-tv-sync"
+database_id = "42e6b968-b8f2-43d0-8d1a-e5e3e5148074"
+migrations_dir = "migrations"
+
+# Writes are cheap but not free, and an open endpoint attracts people
+# looking for storage. Creating a space additionally costs proof-of-work.
+[[unsafe.bindings]]
+name = "WRITE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+# Which repo the releases come from. The token that reads it is a secret,
+# set with `wrangler secret put GITHUB_TOKEN` — never in this file.
+[vars]
+GITHUB_REPO = "yunuskorkmaz/kick-tv"
+
+[triggers]
+crons = ["17 4 * * *"]

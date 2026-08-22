@@ -51,6 +51,7 @@ class FavoritesViewModelTest {
     private fun detail(slug: String, username: String, isLive: Boolean, viewerCount: Int = 0) = ChannelDetail(
         slug = slug, username = username, avatarUrl = null, bannerUrl = null,
         followersCount = 0, isLive = isLive, liveViewerCount = viewerCount,
+        liveCategoryName = null,
         liveTitle = if (isLive) "Live now" else null, playbackUrl = null,
     )
 

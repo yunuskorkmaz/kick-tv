@@ -41,16 +41,21 @@ import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
 import com.codeoxy.kicktv.data.settings.MaxVideoQuality
 import com.codeoxy.kicktv.feature.update.UpdateUiState
 import com.codeoxy.kicktv.feature.update.UpdateViewModel
+import com.codeoxy.kicktv.feature.sync.SyncViewModel
 import com.codeoxy.kicktv.feature.update.activityUpdateViewModel
 
 @Composable
 fun SettingsScreen(
+    onOpenSync: () -> Unit,
+    onOpenUpdateServer: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     // Activity-scoped on purpose: a check started here has to reach the same
     // state the update prompt reads.
     updateViewModel: UpdateViewModel = activityUpdateViewModel(),
+    syncViewModel: SyncViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsState()
+    val syncState by syncViewModel.state.collectAsState()
     val updateState by updateViewModel.state.collectAsState()
 
     // Without this the remote lands on the rail with nothing selected here,
@@ -118,11 +123,24 @@ fun SettingsScreen(
             }
         }
 
+        SettingSection(title = "Senkron") {
+            SettingRow(
+                label = "Televizyonlar arası senkron",
+                value = if (syncState.joined) "Açık" else "Kapalı",
+                onClick = onOpenSync,
+            )
+        }
+
         SettingSection(title = "Uygulama") {
             SettingRow(
                 label = "Sürüm ${updateViewModel.installedVersionName}",
                 value = updateState.checkLabel(),
                 onClick = { updateViewModel.checkNow() },
+            )
+            SettingRow(
+                label = "Güncelleme sunucusu",
+                value = "Değiştir",
+                onClick = onOpenUpdateServer,
             )
         }
     }
@@ -136,6 +154,7 @@ private fun UpdateUiState.checkLabel(): String = when (this) {
     UpdateUiState.Checking -> "Denetleniyor..."
     UpdateUiState.UpToDate -> "Güncel"
     UpdateUiState.CheckFailed -> "Denetlenemedi"
+    UpdateUiState.NotForThisBuild -> "Debug sürüm — güncellenmez"
     is UpdateUiState.Available -> "Sürüm ${update.versionName} hazır"
     else -> "Güncellemeleri kontrol et"
 }

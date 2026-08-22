@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.codeoxy.kicktv.data.update.DEFAULT_UPDATE_SERVER_URL
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -43,6 +44,12 @@ data class Settings(
     val favoritesSortOrder: FavoritesSortOrder = FavoritesSortOrder.LIVE_FIRST,
     val chatDisplayMode: ChatDisplayMode = ChatDisplayMode.OVERLAY,
     val maxVideoQuality: MaxVideoQuality = MaxVideoQuality.AUTO,
+    /**
+     * Kept apart from the sync server address on purpose: someone who runs
+     * their own Worker for privacy should not lose the ability to update by
+     * doing so.
+     */
+    val updateServerUrl: String = DEFAULT_UPDATE_SERVER_URL,
 )
 
 class SettingsRepository @Inject constructor(
@@ -60,6 +67,7 @@ class SettingsRepository @Inject constructor(
             maxVideoQuality = prefs[MAX_VIDEO_QUALITY]
                 ?.let { runCatching { MaxVideoQuality.valueOf(it) }.getOrNull() }
                 ?: MaxVideoQuality.AUTO,
+            updateServerUrl = prefs[UPDATE_SERVER_URL] ?: DEFAULT_UPDATE_SERVER_URL,
         )
     }
 
@@ -90,10 +98,17 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[MAX_VIDEO_QUALITY] = quality.name }
     }
 
+    suspend fun setUpdateServerUrl(url: String) {
+        dataStore.edit { prefs ->
+            if (url.isBlank()) prefs.remove(UPDATE_SERVER_URL) else prefs[UPDATE_SERVER_URL] = url.trim()
+        }
+    }
+
     private companion object {
         val CHAT_ENABLED_BY_DEFAULT = booleanPreferencesKey("chat_enabled_by_default")
         val FAVORITES_SORT_ORDER = stringPreferencesKey("favorites_sort_order")
         val CHAT_DISPLAY_MODE = stringPreferencesKey("chat_display_mode")
         val MAX_VIDEO_QUALITY = stringPreferencesKey("max_video_quality")
+        val UPDATE_SERVER_URL = stringPreferencesKey("update_server_url")
     }
 }

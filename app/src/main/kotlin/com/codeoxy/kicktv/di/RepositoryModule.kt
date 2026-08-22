@@ -3,7 +3,8 @@ package com.codeoxy.kicktv.di
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.codeoxy.kicktv.data.categories.CategoriesRepository
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
 import com.codeoxy.kicktv.data.chat.ChatRepository
@@ -12,30 +13,45 @@ import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.search.SearchRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
+import com.codeoxy.kicktv.data.sync.DeviceIdRepository
+import com.codeoxy.kicktv.data.sync.SpaceRepository
+import com.codeoxy.kicktv.data.sync.SyncApi
+import com.codeoxy.kicktv.data.sync.SyncRepository
+import com.codeoxy.kicktv.data.sync.SyncStampMigration
 import com.codeoxy.kicktv.data.update.ApkInstaller
+import com.codeoxy.kicktv.data.update.UpdateApi
 import com.codeoxy.kicktv.data.update.UpdateRepository
 import com.codeoxy.kicktv.data.videos.VideosRepository
-import com.codeoxy.kicktv.network.GitHubApi
 import com.codeoxy.kicktv.network.KickWebApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
-
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 @Module
 @InstallIn(SingletonComponent::class)
 object RepositoryModule {
 
+    // Built through the factory rather than the `preferencesDataStore`
+    // delegate so the sync stamp migration can be handed the same Json the
+    // repositories use. The file name is unchanged, so an existing install
+    // opens its existing store.
     @Provides
     @Singleton
-    fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
-        context.settingsDataStore
+    fun provideDataStore(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        migrations = listOf(SyncStampMigration(json)),
+        produceFile = { context.preferencesDataStoreFile("settings") },
+    )
 
     @Provides
     @Singleton
@@ -58,6 +74,44 @@ object RepositoryModule {
     @Singleton
     fun provideFavoritesRepository(dataStore: DataStore<Preferences>): FavoritesRepository =
         FavoritesRepository(dataStore)
+
+    // Lives as long as the process, because a push is triggered by a screen
+    // going away and must outlive the ViewModel scope being cancelled.
+    // SupervisorJob so one failed sync does not take the scope with it.
+    @Provides
+    @Singleton
+    @SyncScope
+    fun provideSyncScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Provides
+    @Singleton
+    fun provideUpdateApi(okHttpClient: OkHttpClient, json: Json): UpdateApi =
+        UpdateApi(okHttpClient, json)
+
+    @Provides
+    @Singleton
+    fun provideSpaceRepository(dataStore: DataStore<Preferences>): SpaceRepository =
+        SpaceRepository(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideSyncApi(okHttpClient: OkHttpClient): SyncApi = SyncApi(okHttpClient)
+
+    @Provides
+    @Singleton
+    fun provideSyncRepository(
+        space: SpaceRepository,
+        api: SyncApi,
+        favorites: FavoritesRepository,
+        positions: PlaybackPositionsRepository,
+        deviceIds: DeviceIdRepository,
+        json: Json,
+    ): SyncRepository = SyncRepository(space, api, favorites, positions, deviceIds, json)
+
+    @Provides
+    @Singleton
+    fun provideDeviceIdRepository(dataStore: DataStore<Preferences>): DeviceIdRepository =
+        DeviceIdRepository(dataStore)
 
     @Provides
     @Singleton
@@ -92,10 +146,12 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideUpdateRepository(
-        gitHubApi: GitHubApi,
+        api: UpdateApi,
+        settings: SettingsRepository,
         @ApplicationContext context: Context,
     ): UpdateRepository = UpdateRepository(
-        gitHubApi = gitHubApi,
+        api = api,
+        settings = settings,
         // Read from the package manager rather than BuildConfig so it always
         // describes the APK that is actually running.
         installedVersionName = installedVersionName(context),

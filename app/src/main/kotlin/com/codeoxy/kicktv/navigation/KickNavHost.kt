@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.codeoxy.kicktv.feature.settings.UpdateServerScreen
+import com.codeoxy.kicktv.feature.sync.SyncScreen
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.codeoxy.kicktv.core.theme.KickColors
@@ -114,7 +116,16 @@ fun KickNavHost() {
                 )
             }
             composable(Destination.Settings.route) {
-                SettingsScreen()
+                SettingsScreen(
+                    onOpenSync = { navController.navigate(Destination.Sync.route) },
+                    onOpenUpdateServer = { navController.navigate(Destination.UpdateServer.route) },
+                )
+            }
+            composable(Destination.Sync.route) {
+                SyncScreen()
+            }
+            composable(Destination.UpdateServer.route) {
+                UpdateServerScreen(onDone = { navController.popBackStack() })
             }
             composable(Destination.VodPlayer.route) { entry ->
                 val uuid = entry.arguments?.getString("uuid").orEmpty()

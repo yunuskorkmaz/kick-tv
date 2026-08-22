@@ -3,8 +3,6 @@ package com.codeoxy.kicktv.di
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.codeoxy.kicktv.BuildConfig
-import com.codeoxy.kicktv.network.GitHubApi
-import com.codeoxy.kicktv.network.gitHubAuthInterceptor
 import com.codeoxy.kicktv.network.buildKickCdnHttpClient
 import com.codeoxy.kicktv.network.KickWebApi
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -26,7 +24,6 @@ import javax.inject.Singleton
 annotation class KickCdnClient
 
 private const val WEB_BASE_URL = "https://kick.com/"
-private const val GITHUB_API_BASE_URL = "https://api.github.com/"
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -39,10 +36,6 @@ object NetworkModule {
     fun provideOkHttpClient(): OkHttpClient =
         OkHttpClient.Builder()
             .apply {
-                val token = BuildConfig.GITHUB_UPDATE_TOKEN
-                if (token.isNotBlank()) {
-                    addInterceptor(gitHubAuthInterceptor(token))
-                }
                 if (BuildConfig.DEBUG) {
                     addInterceptor(
                         HttpLoggingInterceptor().apply {
@@ -93,13 +86,4 @@ object NetworkModule {
 
     // Separate host from everything else in the app: this one serves the
     // app's own release metadata, not Kick content.
-    @Provides
-    @Singleton
-    fun provideGitHubApi(client: OkHttpClient, json: Json): GitHubApi =
-        Retrofit.Builder()
-            .baseUrl(GITHUB_API_BASE_URL)
-            .client(client)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-            .build()
-            .create(GitHubApi::class.java)
 }

@@ -10,6 +10,7 @@ import com.codeoxy.kicktv.network.dto.ChatroomResponse
 import com.codeoxy.kicktv.network.dto.EmoteSetDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
 import com.codeoxy.kicktv.network.dto.LivestreamDto
+import com.codeoxy.kicktv.network.dto.LivestreamStatusDto
 import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.SingleClipResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
@@ -144,6 +145,40 @@ class ChannelsRepositoryTest {
         assertEquals(412000, result?.followersCount)
         assertEquals("https://img/avatar.jpg", result?.avatarUrl)
         assertEquals("https://stream/playlist.m3u8", result?.playbackUrl)
+    }
+
+    @Test
+    fun `getChannelDetail reads what the stream is filed under`() = runTest {
+        val dto = ChannelDto(
+            slug = "maj3r",
+            livestream = LivestreamStatusDto(
+                is_live = true,
+                viewer_count = 3920,
+                session_title = "EWC 2026",
+                categories = listOf(CategoryDto(name = "Counter-Strike 2", slug = "counter-strike-2")),
+            ),
+        )
+        val repo = ChannelsRepository(FakeWebApi(channelDto = dto))
+
+        assertEquals("Counter-Strike 2", repo.getChannelDetail("maj3r")?.liveCategoryName)
+    }
+
+    @Test
+    fun `an offline channel is filed under nothing`() = runTest {
+        val repo = ChannelsRepository(FakeWebApi(channelDto = ChannelDto(slug = "elraenn")))
+
+        assertNull(repo.getChannelDetail("elraenn")?.liveCategoryName)
+    }
+
+    @Test
+    fun `a blank category name is treated as none rather than shown empty`() = runTest {
+        val dto = ChannelDto(
+            slug = "maj3r",
+            livestream = LivestreamStatusDto(is_live = true, categories = listOf(CategoryDto(name = ""))),
+        )
+        val repo = ChannelsRepository(FakeWebApi(channelDto = dto))
+
+        assertNull(repo.getChannelDetail("maj3r")?.liveCategoryName)
     }
 
     @Test

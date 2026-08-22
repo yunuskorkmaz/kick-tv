@@ -141,5 +141,6 @@ private fun ChannelDto.toDomain() = ChannelDetail(
     isLive = livestream?.is_live ?: false,
     liveViewerCount = livestream?.viewer_count ?: 0,
     liveTitle = livestream?.session_title,
+    liveCategoryName = livestream?.categories?.firstOrNull()?.name?.takeIf { it.isNotBlank() },
     playbackUrl = playback_url,
 )

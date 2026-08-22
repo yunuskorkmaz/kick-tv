@@ -82,7 +82,15 @@ import com.codeoxy.kicktv.feature.profile.ProfileViewModel
 import kotlinx.coroutines.delay
 
 private const val OVERLAY_HIDE_DELAY_MS = 5_000L
-private const val VIEWER_POLL_INTERVAL_MS = 30_000L
+// The overlay is hidden most of the time, so most of what this poll fetches
+// is never looked at. What matters is that the numbers are right the moment
+// someone summons it — which is handled separately, by refreshing on open.
+// This is only the slow drip underneath, for an overlay left up.
+private const val LIVE_INFO_POLL_INTERVAL_MS = 3 * 60_000L
+
+// Two presses in a row should not mean two requests. Anything fresher than
+// this is close enough to now.
+private const val LIVE_INFO_MIN_AGE_MS = 20_000L
 
 // A live stream drops for reasons that pass on their own — a wobbling
 // connection, a CDN edge changing under us. Two quiet attempts before the
@@ -100,6 +108,7 @@ fun LivePlayerScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val polledViewerCount by viewModel.liveViewerCount.collectAsState()
+    val polledCategory by viewModel.liveCategoryName.collectAsState()
     val chatEnabledByDefault by playerViewModel.chatEnabledByDefault.collectAsState()
     val chatDisplayMode by playerViewModel.chatDisplayModeDefault.collectAsState()
     val chatMessages by playerViewModel.messages.collectAsState()
@@ -108,11 +117,12 @@ fun LivePlayerScreen(
     val maxVideoHeight by playerViewModel.maxVideoHeight.collectAsState()
 
     LaunchedEffect(slug) { viewModel.loadForPlayback(slug) }
-    // Keep the overlay's viewer count current while the stream plays.
+    // Both of these drift under the viewer: people arrive and leave, and a
+    // broadcaster changes game without restarting the stream.
     LaunchedEffect(slug) {
         while (true) {
-            delay(VIEWER_POLL_INTERVAL_MS)
-            viewModel.refreshViewerCount(slug)
+            delay(LIVE_INFO_POLL_INTERVAL_MS)
+            viewModel.refreshLiveInfo(slug)
         }
     }
     // The chat socket lives exactly as long as this screen does, per the
@@ -143,12 +153,17 @@ fun LivePlayerScreen(
                         detail = detail,
                         httpDataSourceFactory = playerViewModel.httpDataSourceFactory,
                         viewerCount = polledViewerCount ?: detail.liveViewerCount,
+                        categoryName = polledCategory ?: detail.liveCategoryName,
                         chatEnabledByDefault = chatEnabledByDefault ?: false,
                         chatDisplayModeDefault = chatDisplayMode ?: ChatDisplayMode.OVERLAY,
                         chatMessages = chatMessages,
                         emoteUrlsByName = emoteUrlsByName,
                         chatAvailable = chatAvailable,
                         maxVideoHeight = maxVideoHeight,
+                        // Asking at the moment the overlay opens is what
+                        // makes the numbers right when anyone actually reads
+                        // them; the poll above is only for an overlay left up.
+                        onOverlayShown = { viewModel.refreshLiveInfo(slug, minAgeMs = LIVE_INFO_MIN_AGE_MS) },
                         onOpenProfile = onOpenProfile,
                     )
                 } else {
@@ -168,12 +183,14 @@ private fun LivePlayback(
     detail: ChannelDetail,
     httpDataSourceFactory: HttpDataSource.Factory,
     viewerCount: Int,
+    categoryName: String?,
     chatEnabledByDefault: Boolean,
     chatDisplayModeDefault: ChatDisplayMode,
     chatMessages: List<ChatMessage>,
     emoteUrlsByName: Map<String, String>,
     chatAvailable: Boolean?,
     maxVideoHeight: Int?,
+    onOverlayShown: () -> Unit,
     onOpenProfile: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -332,6 +349,9 @@ private fun LivePlayback(
 
     val profileFocusRequester = remember { FocusRequester() }
     val screenFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(overlayVisible) {
+        if (overlayVisible) onOverlayShown()
+    }
     LaunchedEffect(overlayVisible) {
         if (overlayVisible) {
             runCatching { profileFocusRequester.requestFocus() }
@@ -596,12 +616,30 @@ private fun LivePlayback(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            "● $viewerCount izleyici",
-                            color = KickColors.Live,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "● $viewerCount izleyici",
+                                color = KickColors.Live,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            categoryName?.let {
+                                // Accent, like the category on a grid card.
+                                // Nothing here is focusable, so it cannot be
+                                // confused with the focus indicator.
+                                Text(
+                                    it,
+                                    color = KickColors.Accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                     // Only offered while chat is on screen — switching the
                     // layout of a hidden panel would do nothing visible.

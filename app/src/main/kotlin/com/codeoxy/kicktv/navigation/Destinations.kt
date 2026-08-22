@@ -15,6 +15,8 @@ sealed class Destination(val route: String) {
     data object Favorites : Destination("favorites")
     data object Search : Destination("search")
     data object Settings : Destination("settings")
+    data object Sync : Destination("settings/sync")
+    data object UpdateServer : Destination("settings/update-server")
     data object Profile : Destination("profile/{slug}") {
         fun createRoute(slug: String) = "profile/$slug"
     }

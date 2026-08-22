@@ -1,8 +1,10 @@
 package com.codeoxy.kicktv.data.update
 
 import android.util.Log
-import com.codeoxy.kicktv.network.GitHubApi
+import com.codeoxy.kicktv.BuildConfig
+import com.codeoxy.kicktv.data.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 private const val TAG = "UpdateRepository"
 
@@ -15,6 +17,14 @@ sealed interface UpdateCheck {
     data class Available(val update: AvailableUpdate) : UpdateCheck
     data object UpToDate : UpdateCheck
     data object Failed : UpdateCheck
+
+    /**
+     * This build cannot install a release even if one exists, so it does not
+     * ask. A debug APK is signed with the debug key and Android refuses to
+     * replace it with anything signed differently — offering the update
+     * would be inviting a failure that was certain from the start.
+     */
+    data object NotForThisBuild : UpdateCheck
 }
 
 data class AvailableUpdate(
@@ -25,9 +35,12 @@ data class AvailableUpdate(
 )
 
 class UpdateRepository(
-    private val gitHubApi: GitHubApi,
+    private val api: UpdateApi,
+    private val settings: SettingsRepository,
     /** `versionName` of the APK actually running, read from the package manager. */
     val installedVersionName: String,
+    /** False for a debug build, which no release can be installed over. */
+    val updatesSupported: Boolean = !BuildConfig.DEBUG,
 ) {
     /**
      * Optional content per the fail-soft rule: a broken update check logs and
@@ -36,7 +49,9 @@ class UpdateRepository(
      * is current either, because someone who asked by hand deserves the
      * truth.
      */
-    suspend fun checkForUpdate(): UpdateCheck = try {
+    suspend fun checkForUpdate(): UpdateCheck = if (!updatesSupported) {
+        UpdateCheck.NotForThisBuild
+    } else try {
         resolveUpdate()?.let(UpdateCheck::Available) ?: UpdateCheck.UpToDate
     } catch (e: CancellationException) {
         throw e
@@ -52,33 +67,26 @@ class UpdateRepository(
             return null
         }
 
-        val release = gitHubApi.getLatestRelease()
-        if (release.draft || release.prerelease) return null
+        val baseUrl = settings.settings.first().updateServerUrl
+        val release = api.latest(baseUrl)
 
-        val candidate = AppVersion.parse(release.tag_name)
+        // Comparing here and only here. The server could have done it, but
+        // then two languages would have to agree on what 1.10.0 > 1.9.0
+        // means, and one of them would eventually be wrong.
+        val candidate = AppVersion.parse(release.version)
         if (candidate == null) {
-            Log.w(TAG, "Release tag '${release.tag_name}' is not comparable, skipping")
+            Log.w(TAG, "Release tag '${release.version}' is not comparable, skipping")
             return null
         }
         if (candidate <= installed) return null
 
-        val apk = release.assets.firstOrNull { it.name?.endsWith(".apk", ignoreCase = true) == true }
-        if (apk == null) {
-            Log.w(TAG, "Release ${release.tag_name} has no APK asset, skipping")
-            return null
-        }
-        val downloadUrl = apk.url?.takeIf { it.isNotBlank() }
-            ?: apk.browser_download_url?.takeIf { it.isNotBlank() }
-        if (downloadUrl == null) {
-            Log.w(TAG, "Release ${release.tag_name} has no APK download URL, skipping")
-            return null
-        }
-
         return AvailableUpdate(
             versionName = candidate.toString(),
-            releaseNotes = release.body?.trim()?.takeIf { it.isNotEmpty() },
-            downloadUrl = downloadUrl,
-            sizeBytes = apk.size,
+            releaseNotes = release.notes?.trim()?.takeIf { it.isNotEmpty() },
+            // Absolute here so the installer does not need to know where the
+            // update server is.
+            downloadUrl = "${baseUrl.trimEnd('/')}/${release.downloadUrl.trimStart('/')}",
+            sizeBytes = release.sizeBytes,
         )
     }
 }

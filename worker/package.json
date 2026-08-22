@@ -1,0 +1,16 @@
+{
+  "name": "kick-tv-sync-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply kick-tv-sync --local",
+    "migrate:remote": "wrangler d1 migrations apply kick-tv-sync --remote",
+    "verify": "node tools/verify.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "wrangler": "^3.99.0"
+  }
+}
