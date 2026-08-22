@@ -5,9 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageInstaller
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,9 +23,6 @@ private const val DOWNLOAD_READ_TIMEOUT_MINUTES = 5L
 sealed interface InstallOutcome {
     /** APK streamed in and committed; the system's confirmation prompt is next. */
     data object HandedToSystem : InstallOutcome
-
-    /** The box won't let us install anything until the user allows it. */
-    data object NeedsUnknownSourcesPermission : InstallOutcome
 
     data class Failed(val message: String) : InstallOutcome
 }
@@ -53,44 +48,6 @@ class ApkInstaller(
         .build()
 
     /**
-     * Whether the user has allowed this app to install packages. Below API 26
-     * this is a single system-wide setting with no per-app query, so we report
-     * true and let the system prompt be the gate.
-     */
-    fun canInstallPackages(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
-        } else {
-            true
-        }
-
-    /**
-     * Sends the user to wherever this box lets them grant install permission.
-     * Returns false when neither screen exists — which does happen on stripped
-     * TV firmware, and is the one case the UI has to explain in words instead.
-     */
-    fun openUnknownSourcesSettings(): Boolean {
-        val destinations = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                add(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}"),
-                    ),
-                )
-            }
-            // Plenty of TV boxes ship without the per-app screen; the security
-            // page is the next best place to drop the user.
-            add(Intent(Settings.ACTION_SECURITY_SETTINGS))
-            add(Intent(Settings.ACTION_SETTINGS))
-        }
-        return destinations.any { intent ->
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }.isSuccess
-        }
-    }
-
-    /**
      * [onProgress] reports 0f..1f, at most once per whole percent — a 64KB
      * buffer over a 30MB APK would otherwise emit hundreds of updates the UI
      * has no use for.
@@ -99,8 +56,19 @@ class ApkInstaller(
         update: AvailableUpdate,
         onProgress: (Float) -> Unit,
     ): InstallOutcome = withContext(Dispatchers.IO) {
-        if (!canInstallPackages()) return@withContext InstallOutcome.NeedsUnknownSourcesPermission
-
+        // Deliberately not checking canRequestPackageInstalls() first.
+        //
+        // It used to, and refused to start — then tried to send the viewer to
+        // a Settings screen we guessed at. On a television whose firmware
+        // hides that screen, the guess lands in Settings generally and the
+        // viewer is left hunting for a switch that has no menu entry.
+        //
+        // Committing the session anyway is what every working sideload does.
+        // When the permission is missing, Android puts up its own dialog with
+        // a button that goes straight to the per-app screen — by component,
+        // so a hidden menu entry does not matter. That is how the file
+        // manager that installed this app in the first place got its
+        // permission, and there is no reason to route around it.
         val installer = context.packageManager.packageInstaller
         var sessionId = -1
         try {

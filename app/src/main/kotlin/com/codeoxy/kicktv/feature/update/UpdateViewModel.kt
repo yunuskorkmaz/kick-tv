@@ -37,7 +37,6 @@ sealed interface UpdateUiState {
     /** Handed off to the system installer; the prompt is the user's to accept. */
     data object AwaitingConfirmation : UpdateUiState
 
-    data class NeedsPermission(val message: String) : UpdateUiState
     data class Failed(val message: String) : UpdateUiState
 }
 
@@ -74,22 +73,8 @@ class UpdateViewModel @Inject constructor(
             }
             _state.value = when (outcome) {
                 InstallOutcome.HandedToSystem -> UpdateUiState.AwaitingConfirmation
-                InstallOutcome.NeedsUnknownSourcesPermission -> UpdateUiState.NeedsPermission(
-                    "Kurulum için bu uygulamaya \"bilinmeyen kaynaklardan yükleme\" izni vermen gerekiyor.",
-                )
                 is InstallOutcome.Failed -> UpdateUiState.Failed("Güncelleme indirilemedi.")
             }
-        }
-    }
-
-    fun openPermissionSettings() {
-        if (!apkInstaller.openUnknownSourcesSettings()) {
-            // Stripped TV firmware sometimes has no reachable settings screen
-            // for this, so the only honest thing left is to say so.
-            _state.value = UpdateUiState.Failed(
-                "Bu cihazda izin ekranı açılamadı. Ayarlar > Güvenlik bölümünden bilinmeyen " +
-                    "kaynaklara izin verip tekrar dene.",
-            )
         }
     }
 

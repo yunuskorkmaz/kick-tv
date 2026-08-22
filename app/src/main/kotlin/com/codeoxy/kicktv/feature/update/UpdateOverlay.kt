@@ -111,14 +111,6 @@ fun UpdateOverlay(viewModel: UpdateViewModel = activityUpdateViewModel()) {
                     actionFocusRequester = actionFocusRequester,
                 )
 
-                is UpdateUiState.NeedsPermission -> MessageContent(
-                    title = "İzin gerekiyor",
-                    message = current.message,
-                    actionLabel = "Ayarları aç",
-                    onAction = viewModel::openPermissionSettings,
-                    onDismiss = viewModel::dismiss,
-                    actionFocusRequester = actionFocusRequester,
-                )
 
                 is UpdateUiState.Failed -> MessageContent(
                     title = "Güncelleme başarısız",

@@ -39,6 +39,10 @@ class UpdateRepositoryTest {
             api = UpdateApi(OkHttpClient(), Json),
             settings = settings,
             installedVersionName = installed,
+            // BuildConfig.DEBUG is true under unit test, and the default is
+            // its inverse — so without this every test here would be
+            // asserting against a build that declines to check at all.
+            updatesSupported = true,
         )
     }
 
@@ -145,5 +149,20 @@ class UpdateRepositoryTest {
         enqueueRelease("v9.9.9")
 
         assertNull(repository(installed = "unknown").offered())
+    }
+
+    @Test
+    fun `a build that cannot install a release does not ask for one`() = runTest {
+        settings.setUpdateServerUrl(server.url("/").toString().trimEnd('/'))
+        val repo = UpdateRepository(
+            api = UpdateApi(OkHttpClient(), Json),
+            settings = settings,
+            installedVersionName = "1.0.0",
+            updatesSupported = false,
+        )
+
+        assertEquals(UpdateCheck.NotForThisBuild, repo.checkForUpdate())
+        // And says so without troubling the server.
+        assertEquals(0, server.requestCount)
     }
 }

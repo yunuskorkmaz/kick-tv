@@ -27,6 +27,9 @@ class UpdateViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { repository.installedVersionName } returns "1.0.0"
+        // A release build, which is what every test here is about. The debug
+        // case has its own test in UpdateRepositoryTest.
+        every { repository.updatesSupported } returns true
     }
 
     @After

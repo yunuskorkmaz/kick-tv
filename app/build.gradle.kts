@@ -98,12 +98,21 @@ android {
         disable += "NullSafeMutableLiveData"
     }
 
-    // Bouncy Castle and jspecify both ship an OSGi manifest under
-    // META-INF/versions/9, and the packager refuses to guess which survives.
-    // Neither is read at runtime.
     packaging {
         resources.excludes += setOf(
+            // Bouncy Castle and jspecify both ship an OSGi manifest here and
+            // the packager refuses to guess which survives. Neither is read
+            // at runtime.
             "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+
+            // R8 shrinks classes but never touches resources, so Bouncy
+            // Castle's data files ride along whole even though nothing
+            // reaches the code that reads them. These four are 1.2 MB of an
+            // APK that only wants Ed25519 and Argon2: lookup tables for the
+            // Picnic post-quantum signature scheme, and translated X.509
+            // path-validation messages.
+            "org/bouncycastle/pqc/**",
+            "org/bouncycastle/x509/CertPathReviewerMessages*.properties",
         )
     }
 }
