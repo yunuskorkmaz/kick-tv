@@ -69,6 +69,18 @@ class SyncScheduler @Inject constructor(
         pending = scope.launch { runSync() }
     }
 
+    /**
+     * Push right now, without the debounce. Runs as its own job instead of
+     * through [pending], because the DataStore write that prompts a caller to
+     * flush also wakes the store-watcher in [start], which schedules a
+     * debounced [syncSoon]; sharing [pending] would let that debounced job
+     * cancel this immediate one before it runs. [running] still serialises it
+     * with any other sync in flight.
+     */
+    fun flushNow() {
+        scope.launch { runSync() }
+    }
+
     /** Something changed here. Send it, once the changes have stopped coming. */
     fun syncSoon(debounceMs: Long = DEBOUNCE_MS) {
         pending?.cancel()

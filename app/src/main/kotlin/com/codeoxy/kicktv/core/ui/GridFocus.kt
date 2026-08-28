@@ -53,6 +53,19 @@ class GridFocusState internal constructor(
         runCatching { first.requestFocus() }
     }
 
+    /**
+     * Sends focus to the first card, for an explicit refresh where landing
+     * back at the top is what the user asked for (unlike a background refresh,
+     * which must leave focus where it is). Index 0 always carries exactly one
+     * of the two requesters — `first` when focus is remembered elsewhere,
+     * `remembered` when it is already the top — so try one, then the other.
+     * The landing card's own onFocusChanged then resets the remembered index.
+     */
+    fun focusFirst() {
+        if (runCatching { first.requestFocus() }.isSuccess) return
+        runCatching { remembered.requestFocus() }
+    }
+
     private fun targetIndex(itemCount: Int): Int =
         focusedIndex.intValue.coerceIn(0, (itemCount - 1).coerceAtLeast(0))
 }

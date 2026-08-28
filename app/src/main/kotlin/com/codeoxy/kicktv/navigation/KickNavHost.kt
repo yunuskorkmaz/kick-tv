@@ -45,6 +45,9 @@ fun KickNavHost() {
     // HomeScreen treats each bump as a refresh request.
     var homeRefreshTick by remember { mutableIntStateOf(0) }
 
+    // Same idea for Favoriler: re-pressing the tab you are on refreshes it.
+    var favoritesRefreshTick by remember { mutableIntStateOf(0) }
+
     // The rail is drawn over the content rather than beside it, so the content
     // area keeps the same width whether the rail is collapsed or expanded —
     // see NavRailCollapsedWidth.
@@ -88,6 +91,7 @@ fun KickNavHost() {
             }
             composable(Destination.Favorites.route) {
                 FavoritesScreen(
+                    refreshTick = favoritesRefreshTick,
                     // An offline favorite has no stream to open, so it lands on
                     // the profile — where its past broadcasts and clips are.
                     onChannelClick = { slug, isLive ->
@@ -175,7 +179,11 @@ fun KickNavHost() {
             NavRail(currentRoute = currentRoute) { destination ->
                 if (destination.route == currentRoute) {
                     // Re-selecting the tab you are on doubles as refresh.
-                    if (destination == Destination.Home) homeRefreshTick++
+                    when (destination) {
+                        Destination.Home -> homeRefreshTick++
+                        Destination.Favorites -> favoritesRefreshTick++
+                        else -> Unit
+                    }
                 } else {
                     // If the target is already somewhere below us (Home always
                     // is, being the start destination), pop back to it — the

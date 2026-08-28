@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +35,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -51,10 +57,16 @@ import com.codeoxy.kicktv.core.ui.rememberGridFocus
  */
 private const val FAVORITES_COLUMNS = 3
 
+// Live status drifts while the screen is open. Re-poll on a timer, but only
+// while the screen is actually in front of the user — see the lifecycle gate
+// below.
+private const val FAVORITES_REFRESH_INTERVAL_MS = 60_000L
+
 @Composable
 fun FavoritesScreen(
     onChannelClick: (slug: String, isLive: Boolean) -> Unit,
     onBrowseLive: () -> Unit,
+    refreshTick: Int = 0,
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -68,6 +80,41 @@ fun FavoritesScreen(
     // Keyed on arrival and on the dialog closing: a background refresh must
     // not drag focus to the top, but a dismissed dialog has to give it back.
     val gridFocus = rememberGridFocus()
+    val gridState = rememberLazyGridState()
+
+    // Pressing Favoriler while already here re-fetches live status and, unlike
+    // the timed background refresh, takes the user back to the top of the list.
+    // Compared against the last handled value rather than `> 0`: the tick is a
+    // monotonic counter held in the nav host, so a plain `> 0` would re-fire on
+    // every fresh entry into the tab and yank focus to the top, overriding the
+    // grid's restored position. Initialised to the current tick so a re-entry
+    // is a no-op; only an increment while the screen is up counts as a press.
+    var handledRefreshTick by remember { mutableIntStateOf(refreshTick) }
+    LaunchedEffect(refreshTick) {
+        if (refreshTick != handledRefreshTick) {
+            handledRefreshTick = refreshTick
+            viewModel.refresh()
+            runCatching { gridState.scrollToItem(0) }
+            gridFocus.focusFirst()
+        }
+    }
+
+    // Timed background refresh, gated on the lifecycle: repeatOnLifecycle only
+    // runs the loop while the screen is RESUMED. It refreshes once the moment
+    // the screen comes to the front — arriving on the tab or the app returning
+    // from the background — then every interval after, so a favourite that
+    // went live catches up on its own. Nothing polls while backgrounded, and
+    // navigating away tears this effect down entirely. This refresh never
+    // moves focus (see the focus effect below).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.refresh()
+                delay(FAVORITES_REFRESH_INTERVAL_MS)
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         when (val current = state) {
@@ -97,6 +144,7 @@ fun FavoritesScreen(
                     FavoritesList(
                         favorites = favorites,
                         gridFocus = gridFocus,
+                        gridState = gridState,
                         onChannelClick = { slug, isLive -> onChannelClick(slug, isLive) },
                         onRemoveRequest = { pendingRemoval = it },
                     )
@@ -127,6 +175,7 @@ fun FavoritesScreen(
 private fun FavoritesList(
     favorites: List<FavoriteChannelStatus>,
     gridFocus: GridFocusState,
+    gridState: LazyGridState,
     onChannelClick: (slug: String, isLive: Boolean) -> Unit,
     onRemoveRequest: (FavoriteChannelStatus) -> Unit,
 ) {
@@ -135,6 +184,7 @@ private fun FavoritesList(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(FAVORITES_COLUMNS),
+        state = gridState,
         modifier = Modifier.fillMaxSize().padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

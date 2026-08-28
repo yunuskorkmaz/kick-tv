@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
+import com.codeoxy.kicktv.data.sync.SyncScheduler
 import com.codeoxy.kicktv.data.videos.VideoSource
 import com.codeoxy.kicktv.data.videos.VideosRepository
+import com.codeoxy.kicktv.di.SyncScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +26,8 @@ class VodPlayerViewModel @Inject constructor(
     private val positions: PlaybackPositionsRepository,
     val httpDataSourceFactory: HttpDataSource.Factory,
     settingsRepository: SettingsRepository,
+    private val syncScheduler: SyncScheduler,
+    @SyncScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
     /** Resolution ceiling from Ayarlar; null means "let the player choose". */
@@ -69,6 +74,27 @@ class VodPlayerViewModel @Inject constructor(
     fun forgetPosition(uuid: String) {
         viewModelScope.launch {
             runCatching { positions.forget(uuid) }
+        }
+    }
+
+    /**
+     * Persist this position and push it to the other TVs right away, skipping
+     * the usual sync debounce. Called at the moments a viewer's place should
+     * propagate immediately: pausing, closing the screen, and a coarse
+     * checkpoint while a long recording keeps playing.
+     *
+     * Runs on the application scope, not [viewModelScope]: the close case fires
+     * from the screen's `onDispose`, exactly when the ViewModel scope is being
+     * cancelled, so a write (and the push after it) started there could be
+     * dropped half-done.
+     */
+    fun syncPositionNow(uuid: String, positionMs: Long, durationMs: Long) {
+        appScope.launch {
+            runCatching { positions.remember(uuid, positionMs, durationMs) }
+            // flushNow, not syncSoon(0): the remember() write above wakes the
+            // scheduler's own store-watcher, whose debounced job would cancel
+            // a syncSoon(0) before it could run.
+            syncScheduler.flushNow()
         }
     }
 }

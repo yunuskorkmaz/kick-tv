@@ -11,12 +11,14 @@ import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.settings.FavoritesSortOrder
 import com.codeoxy.kicktv.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -51,6 +53,13 @@ class FavoritesViewModel @Inject constructor(
     private var lastFavorites: List<FavoriteChannel> = emptyList()
     private var lastSortOrder: FavoritesSortOrder = FavoritesSortOrder.LIVE_FIRST
 
+    // The one refresh in flight. Every trigger (the favorites flow, the screen
+    // timer, a re-tap, retry) cancels the previous one and replaces it, so a
+    // slow older fan-out can't finish last and overwrite _state with stale
+    // live status. Only ever touched from viewModelScope (Main), so the plain
+    // var needs no extra synchronisation.
+    private var refreshJob: Job? = null
+
     init {
         // Sort order first: it decides how the first fetched list is ordered,
         // and collecting it after would order that list twice.
@@ -70,8 +79,31 @@ class FavoritesViewModel @Inject constructor(
         // Re-fetches live status whenever the favorites list changes — a
         // toggle elsewhere is reflected without leaving and coming back.
         favoritesRepository.favorites
-            .onEach { favorites -> refresh(favorites, lastSortOrder) }
+            .onEach { favorites -> launchRefresh(favorites, lastSortOrder) }
             .launchIn(viewModelScope)
+    }
+
+    /**
+     * Re-fetch every favourite's live status now. Drives both the timed
+     * background refresh and the "press Favoriler while already on it"
+     * refresh (the screen owns the timer so it only ticks while visible);
+     * [retry] is the same call from the error state.
+     *
+     * Reads the current favourites from the repository rather than the cached
+     * [lastFavorites]: on a cold arrival the timer can fire before the
+     * favourites flow has emitted, and refreshing an empty cached list would
+     * flash the "no favourites" empty state.
+     */
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            refresh(favoritesRepository.favorites.first(), lastSortOrder)
+        }
+    }
+
+    private fun launchRefresh(favorites: List<FavoriteChannel>, sortOrder: FavoritesSortOrder) {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch { refresh(favorites, sortOrder) }
     }
 
     /**
@@ -88,7 +120,7 @@ class FavoritesViewModel @Inject constructor(
     }
 
     fun retry() {
-        viewModelScope.launch { refresh(lastFavorites, lastSortOrder) }
+        launchRefresh(lastFavorites, lastSortOrder)
     }
 
     private fun resort(sortOrder: FavoritesSortOrder) {

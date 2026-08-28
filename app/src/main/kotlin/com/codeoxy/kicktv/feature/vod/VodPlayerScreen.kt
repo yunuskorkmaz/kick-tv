@@ -64,6 +64,13 @@ private const val OVERLAY_HIDE_DELAY_MS = 4_000L
 private const val PROGRESS_TICK_MS = 500L
 private const val POSITION_SAVE_INTERVAL_MS = 5_000L
 
+// A coarse push while a recording keeps playing, so the other TVs learn where
+// this one got to even if the OS kills the app mid-playback (no onDispose runs
+// then). Deliberately far longer than the local save tick — 0010 forbids
+// uploading every 5s write, not a five-minute checkpoint. ~12 pushes/hour/TV
+// is a rounding error against the Worker's daily budget.
+private const val IN_PLAY_PUSH_INTERVAL_MS = 5 * 60_000L
+
 @Composable
 fun VodPlayerScreen(
     uuid: String,
@@ -96,6 +103,9 @@ fun VodPlayerScreen(
                 onProgress = { positionMs, durationMs ->
                     viewModel.rememberPosition(uuid, positionMs, durationMs)
                 },
+                onSyncNow = { positionMs, durationMs ->
+                    viewModel.syncPositionNow(uuid, positionMs, durationMs)
+                },
                 onFinished = { viewModel.forgetPosition(uuid) },
             )
         }
@@ -110,6 +120,10 @@ private fun VodPlayback(
     maxVideoHeight: Int?,
     resumePositionMs: Long,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    // Persist and push to the other TVs immediately: pause, screen close, and
+    // the periodic in-play checkpoint. Distinct from onProgress, which only
+    // writes locally on the frequent tick.
+    onSyncNow: (positionMs: Long, durationMs: Long) -> Unit,
     onFinished: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -165,6 +179,19 @@ private fun VodPlayback(
         // and a Unit-keyed effect would keep holding — and later release —
         // the wrong one.
         onDispose {
+            // Persist where the viewer stopped before the player is gone. The
+            // periodic save can be a tick stale, and pausing then leaving
+            // writes nothing for the tick to catch — so a recording left this
+            // way would resume wrong (or not at all) on the other TV. Routed
+            // through an app-scoped write + immediate push so it survives this
+            // screen's ViewModel scope being cancelled. Skipped for an
+            // errored or never-started player (position 0): there is nothing
+            // resumable to push, and firing a sync round-trip for every
+            // backed-out preview would blow past the human-frequency budget
+            // 0010 assumes.
+            if (!hasError && player.currentPosition > 0) {
+                onSyncNow(player.currentPosition, player.duration)
+            }
             player.removeListener(listener)
             player.release()
         }
@@ -186,6 +213,19 @@ private fun VodPlayback(
             delay(POSITION_SAVE_INTERVAL_MS)
             if (player.isPlaying) {
                 onProgress(player.currentPosition, player.duration)
+            }
+        }
+    }
+
+    // A coarse checkpoint to the other TVs while a long recording plays on,
+    // covering the one gap the pause/close pushes leave: the OS killing the
+    // app mid-playback, when no onDispose runs. Far rarer than the local save,
+    // so cheap on the sync Worker.
+    LaunchedEffect(player, uuid) {
+        while (true) {
+            delay(IN_PLAY_PUSH_INTERVAL_MS)
+            if (player.isPlaying) {
+                onSyncNow(player.currentPosition, player.duration)
             }
         }
     }
@@ -256,7 +296,16 @@ private fun VodPlayback(
                         true
                     }
                     Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
-                        if (player.isPlaying) player.pause() else player.play()
+                        if (player.isPlaying) {
+                            // Pausing is where the viewer walks away, and the
+                            // periodic tick stops writing once paused — so save
+                            // and push to the other TVs right now, not on the
+                            // next debounce.
+                            onSyncNow(player.currentPosition, player.duration)
+                            player.pause()
+                        } else {
+                            player.play()
+                        }
                         // A play/pause press ends the seek run, so the next
                         // arrow starts back at the smallest step.
                         progressiveSeek.reset()

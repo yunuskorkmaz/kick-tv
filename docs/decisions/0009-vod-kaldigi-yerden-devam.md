@@ -9,6 +9,25 @@ Date: 2026-08-19
 > aynen geçerlidir. `MAX_REMEMBERED` kesme kuralı senkronda "son güncellenen
 > 50" olur (bkz. `0010`).
 
+> **Not (2026-08-28):** Periyodik yazma tek başına yetmiyordu — son tick ile
+> çıkış arasındaki konum ve pause'dan sonra bırakılan konum hiç yazılmıyor,
+> diğer TV yanlış yerden (ya da baştan) devam ediyordu. Yerel periyodik yazma
+> 5 sn'de kaldı (pause/çıkış artık kritik anları kapattığı için kısaltmaya
+> gerek yok). Üç yeni "yaz + **debounce'suz** push" noktası eklendi
+> (`VodPlayerViewModel.syncPositionNow`, `syncSoon(0)`):
+> - **pause anında** — tick pause'da yazmayı bıraktığı için,
+> - **ekran kapanırken** `onDispose`'da,
+> - **oynarken 5 dk'da bir** — uygulamayı sistem oynatma sırasında öldürürse
+>   (`onDispose` çalışmaz) o ana kadarki konumun da gitmesi için.
+>
+> Bu yazmalar `viewModelScope`'ta değil, uygulama ömürlü `@SyncScope`'ta
+> yapılıyor; ekran yıkılırken bile tamamlanıyor. `0009`'un "ekran kapanırken
+> yazma, scope ölür" gerekçesi bu yüzden çürümüyor. `0010`'un "her 5 sn'lik
+> yazmayı gönderme" kuralına da aykırı değil: push insan frekansında (pause/
+> çıkış) ya da 5 dk'lık kaba checkpoint'te; oynarken her tick push edilmiyor.
+> Cloudflare free tier'a etkisi TV başına günde ~onlarca istek — ihmal
+> edilebilir.
+
 ## Bağlam
 
 Üç saatlik bir geçmiş yayını yarıda bırakıp geri dönen kullanıcı, her
