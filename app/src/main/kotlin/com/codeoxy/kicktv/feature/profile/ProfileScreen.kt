@@ -38,6 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
@@ -69,6 +73,11 @@ private enum class ProfileTab(val label: String) {
     Clips("Clip'ler"),
 }
 
+// How often to pull resume positions from the other TVs while this profile
+// stays open. Push on the far side is useless without a pull here; 60s is
+// often enough to notice a pause on the other TV without hammering the Worker.
+private const val PROFILE_SYNC_INTERVAL_MS = 60_000L
+
 @Composable
 fun ProfileScreen(
     slug: String,
@@ -84,6 +93,19 @@ fun ProfileScreen(
     val watchedFractions by viewModel.watchedFractions.collectAsState()
 
     LaunchedEffect(slug) { viewModel.load(slug) }
+
+    // While the profile is in front, keep pulling resume positions from the
+    // other TVs. load() already syncs once on entry; this catches a pause that
+    // happens on the other TV while this screen stays open.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, slug) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(PROFILE_SYNC_INTERVAL_MS)
+                viewModel.pullSync()
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(KickColors.Background)) {
         when (val current = state) {

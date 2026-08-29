@@ -11,6 +11,7 @@ import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
+import com.codeoxy.kicktv.data.sync.SyncScheduler
 import com.codeoxy.kicktv.data.videos.Video
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
@@ -30,6 +31,7 @@ class ProfileViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
     private val clipsRepository: ClipsRepository,
     private val positions: PlaybackPositionsRepository,
+    private val syncScheduler: SyncScheduler,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState<ChannelDetail>>(UiState.Loading)
@@ -93,8 +95,12 @@ class ProfileViewModel @Inject constructor(
             _videos.value = null
 
             val (page, clipsPage) = coroutineScope {
+                // Pull in parallel with Kick: the resume bars read local
+                // positions, which only update after a merge from the other TVs.
+                val sync = async { runCatching { syncScheduler.awaitSync() } }
                 val channel = async { repository.getChannelPage(slug) }
                 val clips = async { clipsRepository.getChannelClips(slug) }
+                sync.await()
                 channel.await() to clips.await()
             }
 
@@ -157,6 +163,17 @@ class ProfileViewModel @Inject constructor(
     }
 
     private var lastLiveInfoAt = 0L
+
+    /**
+     * Find out what the other TVs have been watching. The resume bars react
+     * through [watchedFractions] once the merge lands; this does not reload
+     * the Kick channel payload.
+     */
+    fun pullSync() {
+        viewModelScope.launch {
+            runCatching { syncScheduler.awaitSync() }
+        }
+    }
 
     fun toggleFavorite(detail: ChannelDetail) {
         viewModelScope.launch {

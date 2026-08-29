@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,6 +157,10 @@ private fun VodPlayback(
         ProgressiveSeek(nowMs = { System.currentTimeMillis() })
     }
 
+    val onSyncNowState by rememberUpdatedState(onSyncNow)
+    val durationMsState by rememberUpdatedState(durationMs)
+    val hasErrorState by rememberUpdatedState(hasError)
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -164,6 +169,22 @@ private fun VodPlayback(
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                // Any pause path (OK, media key, lost audio focus) should
+                // push to the other TVs — not only the D-pad handler below.
+                // playWhenReady distinguishes a real pause from buffering,
+                // where playWhenReady stays true.
+                if (
+                    !playing &&
+                    !player.playWhenReady &&
+                    !hasErrorState &&
+                    player.playbackState != Player.STATE_ENDED &&
+                    player.currentPosition > 0
+                ) {
+                    onSyncNowState(
+                        player.currentPosition,
+                        effectiveDurationMs(player, durationMsState),
+                    )
+                }
             }
 
             // A stalled stream is otherwise indistinguishable from a frozen
@@ -190,7 +211,10 @@ private fun VodPlayback(
             // backed-out preview would blow past the human-frequency budget
             // 0010 assumes.
             if (!hasError && player.currentPosition > 0) {
-                onSyncNow(player.currentPosition, player.duration)
+                onSyncNow(
+                    player.currentPosition,
+                    effectiveDurationMs(player, durationMs),
+                )
             }
             player.removeListener(listener)
             player.release()
@@ -211,8 +235,10 @@ private fun VodPlayback(
     LaunchedEffect(player, uuid) {
         while (true) {
             delay(POSITION_SAVE_INTERVAL_MS)
+            val duration = effectiveDurationMs(player, durationMs)
+            if (duration > 0) durationMs = duration
             if (player.isPlaying) {
-                onProgress(player.currentPosition, player.duration)
+                onProgress(player.currentPosition, duration)
             }
         }
     }
@@ -225,7 +251,10 @@ private fun VodPlayback(
         while (true) {
             delay(IN_PLAY_PUSH_INTERVAL_MS)
             if (player.isPlaying) {
-                onSyncNow(player.currentPosition, player.duration)
+                onSyncNow(
+                    player.currentPosition,
+                    effectiveDurationMs(player, durationMs),
+                )
             }
         }
     }
@@ -296,16 +325,7 @@ private fun VodPlayback(
                         true
                     }
                     Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
-                        if (player.isPlaying) {
-                            // Pausing is where the viewer walks away, and the
-                            // periodic tick stops writing once paused — so save
-                            // and push to the other TVs right now, not on the
-                            // next debounce.
-                            onSyncNow(player.currentPosition, player.duration)
-                            player.pause()
-                        } else {
-                            player.play()
-                        }
+                        if (player.isPlaying) player.pause() else player.play()
                         // A play/pause press ends the seek run, so the next
                         // arrow starts back at the smallest step.
                         progressiveSeek.reset()
@@ -464,5 +484,15 @@ private fun formatTime(ms: Long): String {
         "%d:%02d:%02d".format(hours, minutes, seconds)
     } else {
         "%d:%02d".format(minutes, seconds)
+    }
+}
+
+/** HLS duration can be unset briefly; falling back avoids dropping a pause save. */
+private fun effectiveDurationMs(player: Player, trackedDurationMs: Long): Long {
+    val fromPlayer = player.duration
+    return when {
+        fromPlayer > 0 -> fromPlayer
+        trackedDurationMs > 0 -> trackedDurationMs
+        else -> 0L
     }
 }

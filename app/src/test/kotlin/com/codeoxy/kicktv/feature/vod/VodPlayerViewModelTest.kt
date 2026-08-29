@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.data.videos.VideoSource
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
+import com.codeoxy.kicktv.data.sync.SyncOutcome
 import com.codeoxy.kicktv.data.sync.SyncScheduler
 import com.codeoxy.kicktv.data.videos.VideosRepository
 import io.mockk.coEvery
@@ -49,6 +50,7 @@ class VodPlayerViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        coEvery { syncScheduler.awaitSync() } returns SyncOutcome.OFF
     }
 
     @After

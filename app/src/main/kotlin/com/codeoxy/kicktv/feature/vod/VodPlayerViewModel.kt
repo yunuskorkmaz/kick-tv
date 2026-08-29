@@ -50,6 +50,9 @@ class VodPlayerViewModel @Inject constructor(
     fun load(uuid: String) {
         viewModelScope.launch {
             _state.value = UiState.Loading
+            // Pull before reading the resume point: the other TV may have
+            // pushed while this one was on the profile or in the player queue.
+            runCatching { syncScheduler.awaitSync() }
             _resumePositionMs.value = positions.positionFor(uuid)
             val source = repository.getVideoSource(uuid)
             _state.value = if (source != null) {
@@ -91,10 +94,11 @@ class VodPlayerViewModel @Inject constructor(
     fun syncPositionNow(uuid: String, positionMs: Long, durationMs: Long) {
         appScope.launch {
             runCatching { positions.remember(uuid, positionMs, durationMs) }
-            // flushNow, not syncSoon(0): the remember() write above wakes the
-            // scheduler's own store-watcher, whose debounced job would cancel
-            // a syncSoon(0) before it could run.
-            syncScheduler.flushNow()
+            // awaitSync, not flushNow: wait until the upload finishes so a
+            // viewer who immediately walks to the other TV does not arrive
+            // before the blob landed. The store-watcher's debounced job cannot
+            // cancel this — awaitSync takes the same mutex directly.
+            runCatching { syncScheduler.awaitSync() }
         }
     }
 }

@@ -81,6 +81,16 @@ class SyncScheduler @Inject constructor(
         scope.launch { runSync() }
     }
 
+    /**
+     * Run a full sync round-trip and wait for it. Screens that display data
+     * from the other TVs (profile resume bars, the VOD player's start
+     * position) call this on open and on a timer while visible — push on the
+     * far side is useless if this side never pulls.
+     */
+    suspend fun awaitSync(): SyncOutcome = running.withLock {
+        repository.sync().also { _lastOutcome.value = it }
+    }
+
     /** Something changed here. Send it, once the changes have stopped coming. */
     fun syncSoon(debounceMs: Long = DEBOUNCE_MS) {
         pending?.cancel()

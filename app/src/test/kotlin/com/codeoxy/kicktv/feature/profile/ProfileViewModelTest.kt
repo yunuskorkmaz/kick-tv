@@ -11,6 +11,8 @@ import com.codeoxy.kicktv.data.clips.ClipsRepository
 import com.codeoxy.kicktv.data.favorites.FavoriteChannel
 import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
+import com.codeoxy.kicktv.data.sync.SyncOutcome
+import com.codeoxy.kicktv.data.sync.SyncScheduler
 import com.codeoxy.kicktv.data.videos.Video
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -39,14 +41,22 @@ class ProfileViewModelTest {
     private val favoritesRepository = mockk<FavoritesRepository>()
     private val clipsRepository = mockk<ClipsRepository>()
     private val positions = mockk<PlaybackPositionsRepository>(relaxed = true)
+    private val syncScheduler = mockk<SyncScheduler>(relaxed = true)
 
-    private fun viewModel() = ProfileViewModel(channelsRepository, favoritesRepository, clipsRepository, positions)
+    private fun viewModel() = ProfileViewModel(
+        channelsRepository,
+        favoritesRepository,
+        clipsRepository,
+        positions,
+        syncScheduler,
+    )
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { favoritesRepository.favoriteSlugs } returns flowOf(emptySet())
         every { positions.positions } returns flowOf(emptyMap())
+        coEvery { syncScheduler.awaitSync() } returns SyncOutcome.OFF
         coEvery { clipsRepository.getChannelClips("elraenn") } returns null
     }
 
