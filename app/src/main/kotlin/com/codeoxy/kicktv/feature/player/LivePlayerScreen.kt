@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,6 +116,7 @@ fun LivePlayerScreen(
     val emoteUrlsByName by playerViewModel.emoteUrlsByName.collectAsState()
     val chatAvailable by playerViewModel.chatAvailable.collectAsState()
     val maxVideoHeight by playerViewModel.maxVideoHeight.collectAsState()
+    val sleep by playerViewModel.sleep.collectAsState()
 
     LaunchedEffect(slug) { viewModel.loadForPlayback(slug) }
     // Both of these drift under the viewer: people arrive and leave, and a
@@ -160,6 +162,8 @@ fun LivePlayerScreen(
                         emoteUrlsByName = emoteUrlsByName,
                         chatAvailable = chatAvailable,
                         maxVideoHeight = maxVideoHeight,
+                        sleep = sleep,
+                        onSetSleepDuration = playerViewModel::setSleepDuration,
                         // Asking at the moment the overlay opens is what
                         // makes the numbers right when anyone actually reads
                         // them; the poll above is only for an overlay left up.
@@ -190,6 +194,8 @@ private fun LivePlayback(
     emoteUrlsByName: Map<String, String>,
     chatAvailable: Boolean?,
     maxVideoHeight: Int?,
+    sleep: SleepTimerState,
+    onSetSleepDuration: (SleepDuration) -> Unit,
     onOverlayShown: () -> Unit,
     onOpenProfile: () -> Unit,
 ) {
@@ -214,6 +220,7 @@ private fun LivePlayback(
     // pictures on top of each other.
     var switchingRendition by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
+    var showSleepMenu by remember { mutableStateOf(false) }
     // Starts from the Ayarlar ceiling; the overlay can change it for this
     // session without writing the choice back, the same way chat mode works.
     var sessionMaxHeight by remember(maxVideoHeight) { mutableStateOf(maxVideoHeight) }
@@ -311,15 +318,20 @@ private fun LivePlayback(
     }
 
     // A TV screensaver would otherwise cut in mid-stream: playback isn't
-    // input, so nothing else keeps the display awake.
-    KeepScreenOn(enabled = isPlaying && !hasError)
+    // input, so nothing else keeps the display awake. Once the sleep timer
+    // has stopped the picture, the flag has to drop or the timer did nothing.
+    KeepScreenOn(enabled = isPlaying && !hasError && !sleep.elapsed)
 
+    // Read at event time. The observer outlives the composition that
+    // registered it, and a captured `false` would start the stream again
+    // the moment the viewer came back to a timer that had already elapsed.
+    val sleepElapsedNow = rememberUpdatedState(sleep.elapsed)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> player.pause()
-                Lifecycle.Event.ON_START -> player.play()
+                Lifecycle.Event.ON_START -> if (!sleepElapsedNow.value) player.play()
                 else -> Unit
             }
         }
@@ -333,35 +345,62 @@ private fun LivePlayback(
 
     // Overlay: any key summons it, 5s of quiet dismisses it, Back closes it
     // before it ever exits the screen.
-    LaunchedEffect(overlayVisible, overlayInteraction, showQualityMenu) {
+    LaunchedEffect(overlayVisible, overlayInteraction, showQualityMenu, showSleepMenu) {
         // An open menu is the user in the middle of something; the overlay
         // waits for them rather than sliding out from under it.
-        if (overlayVisible && !showQualityMenu) {
+        if (overlayVisible && !showQualityMenu && !showSleepMenu) {
             delay(OVERLAY_HIDE_DELAY_MS)
             overlayVisible = false
+            showSleepMenu = false
         }
     }
-    // Back closes the chat panel first (if open), then the info overlay,
-    // before it ever exits the screen.
+    // Back closes whichever menu is open first, then the chat panel, then
+    // the info overlay, before it ever exits the screen.
+    BackHandler(enabled = showSleepMenu) { showSleepMenu = false }
     BackHandler(enabled = showQualityMenu) { showQualityMenu = false }
-    BackHandler(enabled = isChatVisible && !showQualityMenu) { isChatVisible = false }
-    BackHandler(enabled = overlayVisible && !isChatVisible) { overlayVisible = false }
+    BackHandler(enabled = isChatVisible && !showQualityMenu && !showSleepMenu) { isChatVisible = false }
+    BackHandler(enabled = overlayVisible && !isChatVisible && !showQualityMenu && !showSleepMenu) {
+        overlayVisible = false
+    }
 
     val profileFocusRequester = remember { FocusRequester() }
     val screenFocusRequester = remember { FocusRequester() }
     LaunchedEffect(overlayVisible) {
         if (overlayVisible) onOverlayShown()
     }
-    LaunchedEffect(overlayVisible) {
+    LaunchedEffect(overlayVisible, sleep.elapsed) {
+        if (sleep.elapsed) return@LaunchedEffect
         if (overlayVisible) {
             runCatching { profileFocusRequester.requestFocus() }
         } else {
             runCatching { screenFocusRequester.requestFocus() }
         }
     }
+    val sleepButtonFocusRequester = remember { FocusRequester() }
+    val sleepContinueFocusRequester = remember { FocusRequester() }
+    // Closing the menu removes the only focused item. Put focus back on the
+    // button that opened it, unless the timer just elapsed and the continue
+    // button is the thing that has to be focused instead.
+    DisposableEffect(showSleepMenu) {
+        onDispose {
+            if (showSleepMenu && !sleepElapsedNow.value) {
+                runCatching { sleepButtonFocusRequester.requestFocus() }
+            }
+        }
+    }
+    LaunchedEffect(sleep.elapsed) {
+        if (sleep.elapsed) {
+            overlayVisible = false
+            showQualityMenu = false
+            showSleepMenu = false
+            player.pause()
+            runCatching { sleepContinueFocusRequester.requestFocus() }
+        }
+    }
 
     val retryFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(hasError) {
+    LaunchedEffect(hasError, sleep.elapsed) {
+        if (sleep.elapsed) return@LaunchedEffect
         if (hasError) {
             runCatching { retryFocusRequester.requestFocus() }
         }
@@ -381,7 +420,7 @@ private fun LivePlayback(
                     Key.DirectionLeft, Key.DirectionRight,
                     Key.DirectionCenter, Key.Enter,
                 )
-                if (event.type != KeyEventType.KeyDown || hasError) {
+                if (event.type != KeyEventType.KeyDown || hasError || sleep.elapsed) {
                     false
                 } else if (!overlayVisible) {
                     if (summons) {
@@ -400,11 +439,11 @@ private fun LivePlayback(
             // Mouse/touch tap (emulator testing) also reveals the overlay.
             .pointerInput(hasError) {
                 detectTapGestures {
-                    if (!hasError) overlayVisible = true
+                    if (!hasError && !sleep.elapsed) overlayVisible = true
                 }
             },
     ) {
-        if (hasError) {
+        if (hasError && !sleep.elapsed) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -451,7 +490,7 @@ private fun LivePlayback(
                     }
                 },
             )
-            if (overlayVisible) {
+            if (overlayVisible && !sleep.elapsed) {
                 // The controls used to sit on a gradient alone, and over a
                 // bright stream that read as part of the picture rather than
                 // something that had just opened. Dimming the whole frame is
@@ -480,7 +519,21 @@ private fun LivePlayback(
                 isChatAvailable = chatAvailable,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
-            if (overlayVisible && showQualityMenu) {
+            if (overlayVisible && showSleepMenu && !sleep.elapsed) {
+                SleepMenu(
+                    selected = sleep.duration,
+                    onSelect = {
+                        onSetSleepDuration(it)
+                        showSleepMenu = false
+                    },
+                    onDismiss = { showSleepMenu = false },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = if (isChatVisible) CHAT_PANEL_WIDTH + 32.dp else 32.dp)
+                        .padding(bottom = 150.dp),
+                )
+            }
+            if (overlayVisible && showQualityMenu && !sleep.elapsed) {
                 QualityMenu(
                     options = qualityOptions,
                     selected = sessionMaxHeight,
@@ -498,7 +551,7 @@ private fun LivePlayback(
                         .padding(bottom = 150.dp),
                 )
             }
-            if (overlayVisible) {
+            if (overlayVisible && !sleep.elapsed) {
                 // YouTube-style bottom sheet: avatar (select → profile) next to
                 // channel info, rising out of a bottom gradient.
                 Row(
@@ -660,6 +713,16 @@ private fun LivePlayback(
                         isActive = isChatVisible,
                         onClick = { isChatVisible = !isChatVisible },
                     )
+                    OverlayIconButton(
+                        icon = SleepIcon,
+                        label = "Uyku",
+                        isActive = sleep.isArmed,
+                        onClick = {
+                            showQualityMenu = false
+                            showSleepMenu = !showSleepMenu
+                        },
+                        modifier = Modifier.focusRequester(sleepButtonFocusRequester),
+                    )
                     // Only offered when there is something to choose between:
                     // a channel served at source alone has one rendition and
                     // a menu listing it would be furniture.
@@ -668,12 +731,104 @@ private fun LivePlayback(
                             icon = QualityIcon,
                             label = "Kalite",
                             isActive = sessionMaxHeight != null,
-                            onClick = { showQualityMenu = !showQualityMenu },
+                            onClick = {
+                                showSleepMenu = false
+                                showQualityMenu = !showQualityMenu
+                            },
                         )
                     }
                 }
             }
         }
+        if (sleep.isArmed && !overlayVisible) {
+            Text(
+                formatSleepMinutes(sleep.remainingMs),
+                color = KickColors.TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(
+                        top = 20.dp,
+                        end = if (isChatVisible) CHAT_PANEL_WIDTH + 20.dp else 20.dp,
+                    )
+                    .background(KickColors.SurfaceElevated, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+        if (sleep.elapsed) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(KickColors.Background.copy(alpha = 0.78f)),
+            )
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    "Uyku zamanı doldu",
+                    color = KickColors.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                SleepContinueButton(
+                    onClick = {
+                        onSetSleepDuration(SleepDuration.OFF)
+                        hasError = false
+                        reconnectAttempt = 0
+                        // A live buffer from half an hour ago is behind the
+                        // window. Preparing again rejoins the edge.
+                        player.prepare()
+                        player.play()
+                    },
+                    modifier = Modifier.focusRequester(sleepContinueFocusRequester),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The way back into the stream after the sleep timer has stopped it.
+ * White fill is focus, same as the overlay buttons: accent on this screen
+ * already means live, category, and switched-on.
+ */
+@Composable
+private fun SleepContinueButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused = interactionSource.collectIsFocusedAsState().value
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = KickColors.SurfaceElevated,
+            focusedContainerColor = KickColors.TextPrimary,
+            pressedContainerColor = KickColors.TextPrimary,
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            scale = 1f,
+            focusedScale = 1f,
+            pressedScale = 1f,
+            disabledScale = 1f,
+            focusedDisabledScale = 1f,
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        modifier = modifier,
+    ) {
+        Text(
+            "İzlemeye devam",
+            color = if (isFocused) KickColors.Background else KickColors.TextPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .pointerInput(Unit) { detectTapGestures { onClick() } }
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -696,6 +851,7 @@ private fun OverlayIconButton(
     label: String,
     isActive: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused = interactionSource.collectIsFocusedAsState().value
@@ -722,7 +878,7 @@ private fun OverlayIconButton(
                 focusedDisabledScale = 1f,
             ),
             shape = ClickableSurfaceDefaults.shape(CircleShape),
-            modifier = Modifier.size(OVERLAY_BUTTON_SIZE),
+            modifier = modifier.size(OVERLAY_BUTTON_SIZE),
         ) {
             Box(
                 modifier = Modifier

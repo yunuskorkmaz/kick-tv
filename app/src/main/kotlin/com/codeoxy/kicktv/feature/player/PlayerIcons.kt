@@ -81,6 +81,26 @@ val LayoutOverlayIcon: ImageVector = icon("LayoutOverlay") {
     }
 }
 
+/** Clock: the sleep timer. A circle plus two hands, stroked like the layout icons. */
+val SleepIcon: ImageVector = icon("Sleep") {
+    outlined {
+        moveTo(12f, 3f)
+        curveTo(16.97f, 3f, 21f, 7.03f, 21f, 12f)
+        curveTo(21f, 16.97f, 16.97f, 21f, 12f, 21f)
+        curveTo(7.03f, 21f, 3f, 16.97f, 3f, 12f)
+        curveTo(3f, 7.03f, 7.03f, 3f, 12f, 3f)
+        close()
+    }
+    outlined {
+        moveTo(12f, 12f)
+        lineTo(12f, 7f)
+    }
+    outlined {
+        moveTo(12f, 12f)
+        lineTo(16f, 14.5f)
+    }
+}
+
 /** Two sliders: the quality menu. */
 val QualityIcon: ImageVector = icon("Quality") {
     filled {
