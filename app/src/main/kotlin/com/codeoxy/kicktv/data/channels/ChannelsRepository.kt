@@ -4,7 +4,11 @@ import android.util.Log
 import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.LivestreamDto
+import com.codeoxy.kicktv.data.videos.Video
 import com.codeoxy.kicktv.data.videos.toVideo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import retrofit2.HttpException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -101,18 +105,28 @@ class ChannelsRepository @Inject constructor(
     }
 
     /**
-     * Detail plus past broadcasts from a single request. Both live in the same
-     * payload, so the profile screen must not ask for them one at a time —
-     * that fetched the whole channel document twice per open.
+     * Detail plus past broadcasts, fetched in parallel. The channel is the
+     * primary content (null on failure → error state); past broadcasts are
+     * optional, so their failure only hides the tab.
      */
-    suspend fun getChannelPage(slug: String): ChannelPage? = try {
-        val dto = webApi.getChannel(slug)
-        ChannelPage(
-            detail = dto.toDomain(),
-            videos = dto.previous_livestreams.mapNotNull { it.toVideo() },
-        )
+    suspend fun getChannelPage(slug: String): ChannelPage? = coroutineScope {
+        val videos = async { getChannelVideos(slug) }
+        try {
+            ChannelPage(detail = webApi.getChannel(slug).toDomain(), videos = videos.await())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ChannelsRepository", "Failed to load channel page for $slug", e)
+            null
+        }
+    }
+
+    private suspend fun getChannelVideos(slug: String): List<Video>? = try {
+        webApi.getChannelVideos(slug).mapNotNull { it.toVideo() }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
-        Log.w("ChannelsRepository", "Failed to load channel page for $slug", e)
+        Log.w("ChannelsRepository", "Failed to load past broadcasts for $slug", e)
         null
     }
 }

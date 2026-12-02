@@ -4,6 +4,8 @@ import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.CategoryDto
 import com.codeoxy.kicktv.network.dto.ChannelClipsResponse
 import com.codeoxy.kicktv.network.dto.ChannelDto
+import com.codeoxy.kicktv.network.dto.PreviousLivestreamDto
+import com.codeoxy.kicktv.network.dto.VodVideoDto
 import com.codeoxy.kicktv.network.dto.ChannelSummaryDto
 import com.codeoxy.kicktv.network.dto.ChannelUserDto
 import com.codeoxy.kicktv.network.dto.ChatroomResponse
@@ -28,6 +30,7 @@ private class FakeWebApi(
     private val channelDto: ChannelDto? = null,
     private val throwOnLivestreams: Boolean = false,
     private val throwOnChannel: Boolean = false,
+    private val videos: List<PreviousLivestreamDto>? = emptyList(),
 ) : KickWebApi {
     var featuredCalls = 0
         private set
@@ -51,6 +54,9 @@ private class FakeWebApi(
 
     override suspend fun getClip(clipId: String): SingleClipResponse =
         throw UnsupportedOperationException()
+
+    override suspend fun getChannelVideos(channel: String): List<PreviousLivestreamDto> =
+        videos ?: throw java.io.IOException("boom")
 
     override suspend fun getVideoDetail(uuid: String): VideoDetailDto =
         throw UnsupportedOperationException()
@@ -118,6 +124,30 @@ class ChannelsRepositoryTest {
         } catch (e: java.io.IOException) {
             assertEquals("boom", e.message)
         }
+    }
+
+    @Test
+    fun `getChannelPage maps past broadcasts from the videos endpoint`() = runTest {
+        val repo = ChannelsRepository(
+            FakeWebApi(
+                channelDto = ChannelDto(slug = "elraenn"),
+                videos = listOf(
+                    PreviousLivestreamDto(session_title = "VOD", duration = 90_000, video = VodVideoDto(uuid = "u1")),
+                    PreviousLivestreamDto(session_title = "no video"),
+                ),
+            ),
+        )
+        val videos = repo.getChannelPage("elraenn")!!.videos!!
+        assertEquals(listOf("u1"), videos.map { it.uuid })
+        assertEquals(90, videos.single().durationSeconds)
+    }
+
+    @Test
+    fun `getChannelPage keeps the channel when past broadcasts fail`() = runTest {
+        val repo = ChannelsRepository(FakeWebApi(channelDto = ChannelDto(slug = "elraenn"), videos = null))
+        val page = repo.getChannelPage("elraenn")!!
+        assertEquals("elraenn", page.detail.slug)
+        assertNull(page.videos)
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.ChatroomResponse
 import com.codeoxy.kicktv.network.dto.EmoteSetDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
+import com.codeoxy.kicktv.network.dto.PreviousLivestreamDto
 import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.SingleClipResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
@@ -44,6 +45,13 @@ interface KickWebApi {
 
     @GET("api/v2/clips/{clip}")
     suspend fun getClip(@Path("clip") clipId: String): SingleClipResponse
+
+    // Past broadcasts. They used to ride along on the channel payload as
+    // `previous_livestreams`, which now comes back empty for every channel
+    // (measured 2026-12-02); this endpoint serves the same entries as a bare
+    // list. The older .../videos/latest variant still 404s.
+    @GET("api/v2/channels/{channel}/videos")
+    suspend fun getChannelVideos(@Path("channel") channel: String): List<PreviousLivestreamDto>
 
     @GET("api/v1/video/{uuid}")
     suspend fun getVideoDetail(@Path("uuid") uuid: String): VideoDetailDto

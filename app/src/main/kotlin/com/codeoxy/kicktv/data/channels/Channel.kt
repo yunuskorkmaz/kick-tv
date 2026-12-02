@@ -42,13 +42,13 @@ data class LivestreamsPage(
 )
 
 /**
- * Everything one `api/v1/channels/{slug}` response carries that the profile
- * screen needs. Past broadcasts ride along on the same payload, so asking for
- * them separately meant fetching the whole (large) channel document twice.
+ * What the profile screen needs from the channel. [videos] is null when the
+ * past-broadcast request failed, so the tab hides itself instead of claiming
+ * the channel has none.
  */
 data class ChannelPage(
     val detail: ChannelDetail,
-    val videos: List<Video>,
+    val videos: List<Video>?,
 )
 
 /**
