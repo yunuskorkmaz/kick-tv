@@ -1,0 +1,65 @@
+name: Worker deploy
+
+# Yalnızca master'a push'ta ve yalnızca worker/** değiştiğinde çalışır:
+# Kotlin'e dokunan bir merge Worker'ı yeniden yayınlamamalı. Kötü bir deploy
+# senkronu ve güncellemeyi tüm TV'lerde birlikte kırar (bkz. 0011), o yüzden
+# deploy'dan sonra doğrulama zorunlu ve kırmızı olursa iş kırılır.
+#
+# Gerekli repo secret'ı: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit,
+# D1: Edit). Hesap birden fazlaysa CLOUDFLARE_ACCOUNT_ID de eklenmeli.
+# GITHUB_TOKEN Worker secret'ı `wrangler secret put` ile ayrı durur;
+# deploy ona dokunmaz.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "worker/**"
+  workflow_dispatch:
+
+concurrency:
+  group: worker-deploy
+  cancel-in-progress: false
+
+env:
+  WORKER_URL: https://kick-tv-sync.codeoxy.workers.dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - run: npm ci
+
+      - name: Token var mı
+        run: test -n "$CLOUDFLARE_API_TOKEN"
+
+      # Şema, kodu deploy etmeden önce gelir: tersi sırada yeni kod eski
+      # şemayla canlıda patlar.
+      - name: D1 migration'larını uygula
+        run: npm run migrate:remote
+
+      - name: Deploy
+        run: npm run deploy
+
+      # Rota yayılımı bir dakikayı bulabiliyor (worker/README.md): ilk deneme
+      # düşerse bir kez daha dene, ikisi de düşerse iş kırılır.
+      - name: Canlıyı doğrula
+        run: |
+          node tools/verify.mjs "$WORKER_URL" && exit 0
+          echo "İlk doğrulama düştü, 60 sn sonra bir kez daha deneniyor"
+          sleep 60
+          node tools/verify.mjs "$WORKER_URL"
