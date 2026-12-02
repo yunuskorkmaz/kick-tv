@@ -119,3 +119,13 @@ içinde `github_pat`, `ghp_` ve `api.github.com` sıfır kez geçiyor.
   karşılaştırma) hâlâ oradan okunur; yalnızca token'ın yeri ve indirme yolu
   bu kararla değişti.
 - `0010` — Worker, alan modeli, URL'in değiştirilebilir olması.
+
+## Otomatik deploy (2026-12-02, #69)
+
+`.github/workflows/worker-deploy.yml`: master'a push'ta ve yalnız `worker/**`
+değiştiğinde migrate → deploy → `verify.mjs` (düşerse 60 sn sonra bir kez
+daha). Repo secret'ı `CLOUDFLARE_API_TOKEN`; token'da hesap düzeyinde
+**D1 Edit** ve Workers Scripts Write gerekir — yalnız `Workers > kick-tv-sync`
+kaynağına bağlı D1 izni migration'da `7403` verir. Deploy'dan sonra
+`GITHUB_TOKEN` Worker secret'ının yerinde durduğu `/v1/update/latest`
+çağrısıyla doğrulandı (özel repodaki son release dönüyor).
