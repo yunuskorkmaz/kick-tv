@@ -31,10 +31,6 @@ private const val MAX_CHAT_MESSAGES = 60
 // per message keeps that off the critical path without dropping anything.
 private const val CHAT_PUBLISH_INTERVAL_MS = 250L
 
-// The chip reads in whole minutes, so a faster tick would only repaint the
-// same word. One update a minute is the whole resolution the viewer can see.
-internal const val SLEEP_TICK_MS = 60_000L
-
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
@@ -79,40 +75,6 @@ class PlayerViewModel @Inject constructor(
 
     private var chatJob: Job? = null
     private var connectedSlug: String? = null
-
-    private val _sleep = MutableStateFlow(SleepTimerState())
-    val sleep: StateFlow<SleepTimerState> = _sleep
-    private var sleepJob: Job? = null
-
-    /**
-     * Starts, replaces, or clears the sleep countdown. Picking the duration
-     * that is already counting does nothing — confirming "30 dk" from the
-     * menu must not give the viewer another half hour.
-     */
-    fun setSleepDuration(duration: SleepDuration) {
-        val current = _sleep.value
-        if (duration == current.duration && current.isArmed) return
-        sleepJob?.cancel()
-        sleepJob = null
-        if (duration == SleepDuration.OFF) {
-            _sleep.value = SleepTimerState()
-            return
-        }
-        _sleep.value = SleepTimerState(duration = duration, remainingMs = duration.millis)
-        sleepJob = viewModelScope.launch {
-            var left = duration.millis
-            while (left > 0L) {
-                val step = minOf(SLEEP_TICK_MS, left)
-                delay(step)
-                left -= step
-                _sleep.value = if (left <= 0L) {
-                    SleepTimerState(duration = duration, remainingMs = 0L, elapsed = true)
-                } else {
-                    SleepTimerState(duration = duration, remainingMs = left)
-                }
-            }
-        }
-    }
 
     /**
      * Opens the chat socket for this channel. Safe to call repeatedly for

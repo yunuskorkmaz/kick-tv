@@ -15,12 +15,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -110,85 +108,6 @@ class PlayerViewModelTest {
         assertEquals(false, viewModel.chatAvailable.value)
         viewModel.disconnectChat()
         assertNull(viewModel.chatAvailable.value)
-    }
-
-    @Test
-    fun `sleep timer starts off`() = runTest {
-        val viewModel = playerViewModel()
-
-        assertEquals(SleepTimerState(), viewModel.sleep.value)
-    }
-
-    @Test
-    fun `sleep timer counts down in minutes and then elapses`() = runTest {
-        val viewModel = playerViewModel()
-        viewModel.setSleepDuration(SleepDuration.MINUTES_30)
-
-        assertEquals(SleepDuration.MINUTES_30, viewModel.sleep.value.duration)
-        assertEquals(SleepDuration.MINUTES_30.millis, viewModel.sleep.value.remainingMs)
-        assertFalse(viewModel.sleep.value.elapsed)
-
-        advanceTimeBy(SLEEP_TICK_MS)
-        runCurrent()
-
-        assertEquals(SleepDuration.MINUTES_30.millis - SLEEP_TICK_MS, viewModel.sleep.value.remainingMs)
-        assertTrue(viewModel.sleep.value.isArmed)
-
-        advanceTimeBy(SleepDuration.MINUTES_30.millis - SLEEP_TICK_MS)
-        runCurrent()
-
-        assertTrue(viewModel.sleep.value.elapsed)
-        assertEquals(0L, viewModel.sleep.value.remainingMs)
-        assertFalse(viewModel.sleep.value.isArmed)
-    }
-
-    @Test
-    fun `clearing the sleep timer stops it from elapsing later`() = runTest {
-        val viewModel = playerViewModel()
-        viewModel.setSleepDuration(SleepDuration.MINUTES_30)
-        advanceTimeBy(SLEEP_TICK_MS)
-        runCurrent()
-
-        viewModel.setSleepDuration(SleepDuration.OFF)
-
-        assertEquals(SleepTimerState(), viewModel.sleep.value)
-        advanceTimeBy(SleepDuration.MINUTES_30.millis)
-        runCurrent()
-        assertEquals(SleepTimerState(), viewModel.sleep.value)
-    }
-
-    @Test
-    fun `picking a new sleep duration restarts the countdown`() = runTest {
-        val viewModel = playerViewModel()
-        viewModel.setSleepDuration(SleepDuration.MINUTES_30)
-        advanceTimeBy(SLEEP_TICK_MS)
-        runCurrent()
-
-        viewModel.setSleepDuration(SleepDuration.MINUTES_60)
-
-        assertEquals(SleepDuration.MINUTES_60, viewModel.sleep.value.duration)
-        assertEquals(SleepDuration.MINUTES_60.millis, viewModel.sleep.value.remainingMs)
-        assertFalse(viewModel.sleep.value.elapsed)
-        viewModel.setSleepDuration(SleepDuration.OFF)
-    }
-
-    @Test
-    fun `confirming the duration already counting does not add time`() = runTest {
-        val viewModel = playerViewModel()
-        viewModel.setSleepDuration(SleepDuration.MINUTES_30)
-        advanceTimeBy(SLEEP_TICK_MS)
-        runCurrent()
-        val remaining = viewModel.sleep.value.remainingMs
-
-        viewModel.setSleepDuration(SleepDuration.MINUTES_30)
-
-        assertEquals(remaining, viewModel.sleep.value.remainingMs)
-        viewModel.setSleepDuration(SleepDuration.OFF)
-    }
-
-    private fun playerViewModel(): PlayerViewModel {
-        every { settingsRepository.settings } returns flowOf(Settings())
-        return PlayerViewModel(settingsRepository, chatRepository, httpDataSourceFactory)
     }
 
     private fun connectedViewModel(messages: List<ChatMessage>): PlayerViewModel {
