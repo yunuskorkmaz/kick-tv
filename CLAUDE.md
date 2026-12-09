@@ -68,40 +68,54 @@ Binding rules live in `docs/constraints.md` (imported above). The design spec co
 - Adreste **satır numarası kullanma**, başlık çapası kullan: `docs/specs/2026-08-12-android-tv-native-rewrite-design.md#navigasyon`.
 <!-- work:policy:end -->
 
-## İş takibi: GitHub Project panosu
+## İş takibi: Backlog.md
 
-Bu reponun işleri tek panoda tutulur: https://github.com/users/yunuskorkmaz/projects/5
-Yapılacak işin kaynağı panodur; doküman ve plan dosyalarındaki checkbox'lar değil.
-Gereken: `gh` girişi ve `project` yetkisi (`gh auth refresh -s project`).
-
-Sabitler (değişmez):
-- Project: `5`, owner `yunuskorkmaz`, project ID `PVT_kwHOAE0cAs4Bp0x8`
-- Status alanı `PVTSSF_lAHOAE0cAs4Bp0x8zhoOlh8`: Backlog `56177274`, Planlandı `87026363`,
-  Yapılıyor `2c324072`, Review `a80ffcc5`, Bitti `1af6467d`
-- Öncelik alanı `PVTSSF_lAHOAE0cAs4Bp0x8zhoOlpE`: Yüksek `39db99ea`, Orta `ad7122a3`, Düşük `131a13ad`
-
-Komutlar:
-```sh
-# Bu reponun panodaki işleri
-gh project item-list 5 --owner yunuskorkmaz --format json -L 500 \
-  --jq ".items[] | select(.repository | endswith(\"/$(gh repo view --json name -q .name)\")) | \"\(.status)\t#\(.content.number)\t\(.title)\""
-
-# Durum değiştir (item-add, kart zaten varsa mevcut item ID'sini döndürür)
-ITEM=$(gh project item-add 5 --owner yunuskorkmaz --url <issue-url> --format json --jq .id)
-gh project item-edit --id "$ITEM" --project-id PVT_kwHOAE0cAs4Bp0x8 \
-  --field-id PVTSSF_lAHOAE0cAs4Bp0x8zhoOlh8 --single-select-option-id <durum-id>
-
-# Yeni iş: issue aç, sonra yukarıdaki iki komutla panoya ekleyip durumunu ver
-gh issue create -t "<başlık>" -b "<gövde>"
-```
+Bu reponun işleri `backlog/` klasöründeki Backlog.md görevleridir (kimlik öneki `KIK-`).
+Yapılacak işin kaynağı budur. GitHub Project panosu kullanılmaz; eski issue'lar arşiv olarak
+kalır. Görev dosyaları elle değil `backlog` CLI ile değiştirilir. Ayrıntı için
+`backlog instructions task-creation|task-execution|task-finalization`.
 
 Akış:
-- **İş verildiğinde:** bu reponun işlerine bak. İş bir issue'ya karşılık geliyorsa onu
-  kullan. Karşılığı yoksa ve iş tek adımlık değilse issue aç, panoya ekle.
-- **Başlarken:** durum `Yapılıyor`. Branch adında issue numarası olsun (`feat/12-short-name`).
-- **Yalnız plan yazıldıysa:** durum `Planlandı`, planın yolunu issue'ya yorum olarak yaz.
-- **Önemli adımda ve oturum sonunda:** `gh issue comment <no> -b "..."` ile kısa not:
-  ne yapıldı, ne kaldı, engel var mı.
-- **PR açınca:** gövdeye `Closes #<no>` yaz, durum `Review`. İş bittiğinde `Bitti`.
-- **Fark edilen ama istenmeyen işler:** kendiliğinden yapma ve issue açma;
-  kullanıcıya listele, isterse `Backlog` olarak ekle.
+- **İş verildiğinde:** `backlog task list` ve `backlog search` ile bak. Karşılığı yoksa ve iş
+  tek adımlık değilse görev aç: açıklama ve doğrulanabilir kabul ölçütleri (`--ac`, her ölçüt
+  için ayrı bayrak). Bir görev = bir bağlam penceresi = bir PR.
+- **3+ adım ya da bağımlı adımlar:** küçük görevlere böl, `--dep` ile bağla, `backlog task list
+  --ready` ile bağımlılığı çözülmüş olanlardan ilerle.
+- **Başlarken:** durum `In Progress`, assignee kendin. Plan istenmişse planı göreve yaz
+  (`--plan`) ve onay bekle.
+- **Önemli adımda ve oturum sonunda:** `--notes` ile kısa not: ne yapıldı, ne kaldı, engel var mı.
+  Kullanıcıya soru gerekiyorsa `backlog task ask <id> "<soru>"`.
+- **Bitince:** kabul ölçütlerini işaretle (`--check-ac`), `--final-summary` yaz, durum `Done`.
+- **Branch ve PR:** branch adında görev kimliği olsun (`feat/kik-12-short-name`), PR gövdesine
+  görev kimliği yazılır. Görev dosyası değişiklikleri kodla aynı PR'a girer.
+- **Worktree:** worktree'de çalışan ajan görev durumunu kendi branch'inde günceller. `autoCommit`
+  açık olduğu için her `backlog task ...` işlemi görev dosyasını kendiliğinden commit eder
+  (yalnız `backlog/` dosyaları, push yok; "commit yalnız istendiğinde" kuralının tek istisnası).
+  Ana dizindeki `backlog task list` bunu merge'e kadar göstermez, `backlog browser` commit
+  edilmiş durumu diğer branch'lerden de gösterir.
+- **Fark edilen ama istenmeyen işler:** kendiliğinden yapma ve görev açma; kullanıcıya listele,
+  isterse `draft` olarak ekle.
+
+<!-- BACKLOG.MD GUIDELINES START -->
+<!-- backlog.md-instructions-version: 1.57.4 -->
+<CRITICAL_INSTRUCTION>
+
+## Backlog.md Workflow
+
+This project uses Backlog.md for task and project management.
+
+**At the beginning of each conversation in this project, run `backlog instructions overview` before answering or taking action. Re-read it only if you have not read it yet in the current conversation.**
+
+Use the overview to decide whether to search, read, create, or update Backlog tasks.
+
+Before task lifecycle actions, read the matching detailed guide:
+- `backlog instructions task-creation` before creating or splitting tasks
+- `backlog instructions task-execution` before planning, changing status or assignee, adding a plan or implementation notes, or implementing task work
+- `backlog instructions task-finalization` before checking acceptance criteria, writing final summaries, or moving tasks to terminal statuses
+
+Use `backlog <command> --help` before running unfamiliar commands. Help shows options, fields, and examples.
+
+Do not edit Backlog task, draft, document, decision, or milestone markdown files directly. Use the `backlog` CLI so metadata, relationships, and history stay consistent.
+
+</CRITICAL_INSTRUCTION>
+<!-- BACKLOG.MD GUIDELINES END -->
