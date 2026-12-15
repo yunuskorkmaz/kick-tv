@@ -5,12 +5,15 @@ import com.codeoxy.kicktv.network.dto.ChannelDto
 import com.codeoxy.kicktv.network.dto.ChatroomResponse
 import com.codeoxy.kicktv.network.dto.EmoteSetDto
 import com.codeoxy.kicktv.network.dto.FeaturedLivestreamsResponse
-import com.codeoxy.kicktv.network.dto.PreviousLivestreamDto
+import com.codeoxy.kicktv.network.dto.ChannelVideosResponse
 import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.SingleClipResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
-import com.codeoxy.kicktv.network.dto.VideoDetailDto
+import com.codeoxy.kicktv.network.dto.VodPlaybackDto
+import com.codeoxy.kicktv.network.dto.VodPlaybackRequestDto
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -46,15 +49,22 @@ interface KickWebApi {
     @GET("api/v2/clips/{clip}")
     suspend fun getClip(@Path("clip") clipId: String): SingleClipResponse
 
-    // Past broadcasts. They used to ride along on the channel payload as
-    // `previous_livestreams`, which now comes back empty for every channel
-    // (measured 2026-12-02); this endpoint serves the same entries as a bare
-    // list. The older .../videos/latest variant still 404s.
-    @GET("api/v2/channels/{channel}/videos")
-    suspend fun getChannelVideos(@Path("channel") channel: String): List<PreviousLivestreamDto>
+    // Past broadcasts. The channel payload's `previous_livestreams` is empty for
+    // every channel (2026-12-02), and kick.com/api/v2/channels/{slug}/videos
+    // lists uuids the playback endpoint 404s for (2026-12-15: 16 of 19), so the
+    // list comes from the host the web player itself uses. It takes the numeric
+    // channel id; the slug answers 400.
+    @GET("https://web.kick.com/api/v1/channels/{channelId}/videos")
+    suspend fun getChannelVideos(@Path("channelId") channelId: Int): ChannelVideosResponse
 
-    @GET("api/v1/video/{uuid}")
-    suspend fun getVideoDetail(@Path("uuid") uuid: String): VideoDetailDto
+    // VOD playback, since Kick moved it off GET api/v1/video/{uuid} (that path
+    // answers 404 for every uuid, 2026-12-14). Do not rebuild the HLS path from
+    // thumbnail or IVS fragments: that skips the subscriber check this call makes.
+    @POST("https://web.kick.com/api/v1/stream/{uuid}/playback")
+    suspend fun getVodPlayback(
+        @Path("uuid") uuid: String,
+        @Body body: VodPlaybackRequestDto,
+    ): VodPlaybackDto
 
     @GET("api/search")
     suspend fun search(@Query("searched_word") query: String): SearchResponse
