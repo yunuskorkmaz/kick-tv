@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.withFrameNanos
 
 /**
  * Keeps a grid's D-pad entry point across leaving and coming back.
@@ -43,15 +44,28 @@ class GridFocusState internal constructor(
             .then(if (index == 0 && target != 0) Modifier.focusRequester(first) else Modifier)
     }
 
+    /** True once focus has been on a card, so there is somewhere to return to. */
+    val hasRemembered: Boolean get() = focusedIndex.intValue >= 0
+
     /**
      * Puts focus back where the user left it. Falls back to the first card:
      * the remembered one can be gone entirely after a refresh reorders a
-     * live feed.
+     * live feed. Returns false when no card took focus, so a screen with
+     * something else focusable can fall back to it.
+     *
+     * Waits one frame first. On a fresh composition the lazy grid composes
+     * its cards during layout, which is after the effect that calls this
+     * starts, so an immediate request finds no card to focus. A request that
+     * is attached but declined returns false instead of throwing, so the
+     * result is checked rather than only the absence of an exception.
      */
-    fun restore() {
-        if (runCatching { remembered.requestFocus() }.isSuccess) return
-        runCatching { first.requestFocus() }
+    suspend fun restore(): Boolean {
+        withFrameNanos { }
+        return request(remembered) || request(first)
     }
+
+    private fun request(requester: FocusRequester): Boolean =
+        runCatching { requester.requestFocus() }.getOrDefault(false)
 
     /**
      * Sends focus to the first card, for an explicit refresh where landing
@@ -62,17 +76,22 @@ class GridFocusState internal constructor(
      * The landing card's own onFocusChanged then resets the remembered index.
      */
     fun focusFirst() {
-        if (runCatching { first.requestFocus() }.isSuccess) return
-        runCatching { remembered.requestFocus() }
+        if (request(first)) return
+        request(remembered)
     }
 
     private fun targetIndex(itemCount: Int): Int =
-        focusedIndex.intValue.coerceIn(0, (itemCount - 1).coerceAtLeast(0))
+        if (focusedIndex.intValue < 0) -1 else focusedIndex.intValue.coerceIn(0, (itemCount - 1).coerceAtLeast(0))
 }
 
+/**
+ * [startsUnset] is for screens with a focusable header above the grid: until
+ * a card has been focused there is nothing to restore, and the screen puts
+ * focus on its header instead of jumping to card 0.
+ */
 @Composable
-fun rememberGridFocus(): GridFocusState {
-    val focusedIndex = rememberSaveable { mutableIntStateOf(0) }
+fun rememberGridFocus(startsUnset: Boolean = false): GridFocusState {
+    val focusedIndex = rememberSaveable { mutableIntStateOf(if (startsUnset) -1 else 0) }
     val remembered = remember { FocusRequester() }
     val first = remember { FocusRequester() }
     return remember { GridFocusState(focusedIndex, remembered, first) }

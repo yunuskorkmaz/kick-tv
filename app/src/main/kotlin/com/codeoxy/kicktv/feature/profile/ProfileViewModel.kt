@@ -83,12 +83,27 @@ class ProfileViewModel @Inject constructor(
             }.toMap()
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    private var loadedSlug: String? = null
+
+    /**
+     * Entry point for the screen. Coming back from a recording or clip
+     * re-enters the composition while this ViewModel (scoped to the back
+     * stack entry) still holds the loaded profile; calling [load] again
+     * would flip the state to Loading, tear the grid down and throw away the
+     * viewer's place in it. A failed load is retried.
+     */
+    fun ensureLoaded(slug: String) {
+        if (loadedSlug == slug && _state.value !is UiState.Error) return
+        load(slug)
+    }
+
     /**
      * Profile screen load: one channel request (detail + past broadcasts come
      * in the same payload) running alongside the clips request, rather than a
      * chain of four sequential calls with the channel document fetched twice.
      */
     fun load(slug: String) {
+        loadedSlug = slug
         viewModelScope.launch {
             _state.value = UiState.Loading
             _clips.value = null

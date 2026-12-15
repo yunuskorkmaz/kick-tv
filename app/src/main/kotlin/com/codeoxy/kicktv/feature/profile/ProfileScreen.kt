@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import com.codeoxy.kicktv.core.ui.EmptyState
 import com.codeoxy.kicktv.core.ui.ErrorState
 import com.codeoxy.kicktv.core.ui.UiState
 import com.codeoxy.kicktv.core.ui.focusBorder
+import com.codeoxy.kicktv.core.ui.rememberGridFocus
 import com.codeoxy.kicktv.data.channels.ChannelDetail
 import com.codeoxy.kicktv.data.clips.Clip
 import com.codeoxy.kicktv.data.videos.Video
@@ -92,7 +94,7 @@ fun ProfileScreen(
     val videos by viewModel.videos.collectAsState()
     val watchedFractions by viewModel.watchedFractions.collectAsState()
 
-    LaunchedEffect(slug) { viewModel.load(slug) }
+    LaunchedEffect(slug) { viewModel.ensureLoaded(slug) }
 
     // While the profile is in front, keep pulling resume positions from the
     // other TVs. load() already syncs once on entry; this catches a pause that
@@ -158,7 +160,20 @@ private fun ProfileContent(
         if (videos != null) add(ProfileTab.Videos)
         if (clips != null) add(ProfileTab.Clips)
     }
-    var selectedTab by remember(availableTabs) { mutableStateOf(availableTabs.firstOrNull()) }
+    // Saveable: the screen is torn down while a recording plays and must
+    // come back on the tab the viewer left.
+    var selectedTab by rememberSaveable(availableTabs) { mutableStateOf(availableTabs.firstOrNull()) }
+
+    // Nothing is remembered until a card has had focus; the header takes it
+    // then (see ProfileHeader) instead of the grid jumping to card 0.
+    val gridFocus = rememberGridFocus(startsUnset = true)
+    val returnedToCard = remember { gridFocus.hasRemembered }
+    // If neither the remembered card nor the first one could take focus, the
+    // header is the fallback: nothing focused would strand the remote.
+    var headerTakesFocus by remember { mutableStateOf(!returnedToCard) }
+    LaunchedEffect(Unit) {
+        if (returnedToCard && !gridFocus.restore()) headerTakesFocus = true
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
@@ -175,6 +190,7 @@ private fun ProfileContent(
                 isFavorite = isFavorite,
                 onWatchLive = onWatchLive,
                 onToggleFavorite = onToggleFavorite,
+                takeFocus = headerTakesFocus,
             )
         }
 
@@ -203,13 +219,14 @@ private fun ProfileContent(
                         EmptyState("Henüz clip yok", modifier = Modifier.fillMaxWidth().padding(32.dp))
                     }
                 } else {
-                    items(entries, key = { it.id }) { clip ->
+                    itemsIndexed(entries, key = { _, clip -> clip.id }) { index, clip ->
                         ProfileMediaCard(
                             title = clip.title,
                             thumbnailUrl = clip.thumbnailUrl,
                             subtitle = formatDuration(clip.durationSeconds),
                             onClick = { onClipClick(clip.id) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth()
+                                .then(gridFocus.itemModifier(index, entries.size)),
                         )
                     }
                 }
@@ -222,13 +239,14 @@ private fun ProfileContent(
                         EmptyState("Henüz geçmiş yayın yok", modifier = Modifier.fillMaxWidth().padding(32.dp))
                     }
                 } else {
-                    items(entries, key = { it.uuid }) { video ->
+                    itemsIndexed(entries, key = { _, video -> video.uuid }) { index, video ->
                         ProfileMediaCard(
                             title = video.title,
                             thumbnailUrl = video.thumbnailUrl,
                             subtitle = formatRecordingDuration(video.durationSeconds),
                             onClick = { onVideoClick(video.uuid) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth()
+                                .then(gridFocus.itemModifier(index, entries.size)),
                             watchedFraction = watchedFractions[video.uuid],
                         )
                     }
@@ -246,6 +264,7 @@ private fun ProfileHeader(
     isFavorite: Boolean,
     onWatchLive: (playbackUrl: String) -> Unit,
     onToggleFavorite: () -> Unit,
+    takeFocus: Boolean,
 ) {
     val watchFocusRequester = remember { FocusRequester() }
     val favoriteFocusRequester = remember { FocusRequester() }
@@ -254,7 +273,10 @@ private fun ProfileHeader(
     // Landing here with nothing focused strands the remote: no arrow key has a
     // starting point to move from. Focus the live button when there is one,
     // else the favorite button — a channel can be offline and still have none.
-    LaunchedEffect(detail.slug, canWatchLive) {
+    LaunchedEffect(detail.slug, canWatchLive, takeFocus) {
+        // Coming back from a recording, focus belongs on the card the viewer
+        // left, which the grid restores.
+        if (!takeFocus) return@LaunchedEffect
         val target = if (canWatchLive) watchFocusRequester else favoriteFocusRequester
         runCatching { target.requestFocus() }
     }

@@ -117,6 +117,29 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `ensureLoaded does not reload a profile that is already loaded`() = runTest {
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns page()
+
+        val viewModel = viewModel()
+        viewModel.ensureLoaded("elraenn")
+        viewModel.ensureLoaded("elraenn")
+
+        coVerify(exactly = 1) { channelsRepository.getChannelPage("elraenn") }
+        assertEquals(true, viewModel.state.value is UiState.Success)
+    }
+
+    @Test
+    fun `ensureLoaded retries after a failed load`() = runTest {
+        coEvery { channelsRepository.getChannelPage("elraenn") } returns null
+
+        val viewModel = viewModel()
+        viewModel.ensureLoaded("elraenn")
+        viewModel.ensureLoaded("elraenn")
+
+        coVerify(exactly = 2) { channelsRepository.getChannelPage("elraenn") }
+    }
+
+    @Test
     fun `toggleFavorite flips local state and persists through the repository`() = runTest {
         coEvery { channelsRepository.getChannelPage("elraenn") } returns page()
         coEvery { favoritesRepository.toggle(any()) } just Runs
