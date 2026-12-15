@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ChannelDto(
+    // Numeric id: the past-broadcast list is keyed on it, not on the slug.
+    val id: Int = 0,
     val slug: String = "",
     val playback_url: String? = null,
     // Kick returns this one key in camelCase while the rest of the payload is snake_case.

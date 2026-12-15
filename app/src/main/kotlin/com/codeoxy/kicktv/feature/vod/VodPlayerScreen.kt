@@ -108,6 +108,8 @@ fun VodPlayerScreen(
                     viewModel.syncPositionNow(uuid, positionMs, durationMs)
                 },
                 onFinished = { viewModel.forgetPosition(uuid) },
+                onSourceExpired = { positionMs -> viewModel.refreshExpiredSource(uuid, positionMs) },
+                onReload = { viewModel.load(uuid) },
             )
         }
     }
@@ -126,6 +128,12 @@ private fun VodPlayback(
     // writes locally on the frequent tick.
     onSyncNow: (positionMs: Long, durationMs: Long) -> Unit,
     onFinished: () -> Unit,
+    // The master playlist's token expired: fetch a fresh address and carry on
+    // from the given position. Returns false once that one refresh is spent.
+    onSourceExpired: (positionMs: Long) -> Boolean,
+    // A full reload for the retry button: replaying the same prepared player
+    // against a stale address would only be refused again.
+    onReload: () -> Unit,
 ) {
     val context = LocalContext.current
     var hasError by remember { mutableStateOf(false) }
@@ -158,12 +166,16 @@ private fun VodPlayback(
     }
 
     val onSyncNowState by rememberUpdatedState(onSyncNow)
+    val onSourceExpiredState by rememberUpdatedState(onSourceExpired)
     val durationMsState by rememberUpdatedState(durationMs)
     val hasErrorState by rememberUpdatedState(hasError)
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                // A refused playlist is usually an expired token: the first
+                // time, swap in a fresh address instead of showing an error.
+                if (error.isRefused() && onSourceExpiredState(player.currentPosition)) return
                 hasError = true
             }
 
@@ -349,11 +361,7 @@ private fun VodPlayback(
         if (hasError) {
             ErrorState(
                 message = "Kayıt oynatılamadı",
-                onRetry = {
-                    hasError = false
-                    player.prepare()
-                    player.play()
-                },
+                onRetry = onReload,
                 modifier = Modifier.align(Alignment.Center),
             )
         } else {
@@ -473,6 +481,11 @@ private fun Player.seekBy(progressiveSeek: ProgressiveSeek, direction: Int): Str
     val step = progressiveSeek.currentStepSeconds()
     return if (direction > 0) "+${step}sn" else "-${step}sn"
 }
+
+/** The server refused the request (403) somewhere down the cause chain. */
+private fun PlaybackException.isRefused(): Boolean =
+    generateSequence(cause) { it.cause }
+        .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode == 403 }
 
 private fun formatTime(ms: Long): String {
     if (ms <= 0) return "0:00"

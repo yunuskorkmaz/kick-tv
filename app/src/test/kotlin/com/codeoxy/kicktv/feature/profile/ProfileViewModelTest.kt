@@ -145,7 +145,7 @@ class ProfileViewModelTest {
     @Test
     fun `load surfaces clips and videos when the endpoints succeed`() = runTest {
         val clip = Clip(id = "c1", title = "Ace round", thumbnailUrl = null, videoUrl = "https://clip.mp4", durationSeconds = 30, viewCount = 10)
-        val video = Video(uuid = "v1", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600, views = 500)
+        val video = Video(uuid = "v1", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600)
         coEvery { channelsRepository.getChannelPage("elraenn") } returns page(videos = listOf(video))
         coEvery { clipsRepository.getChannelClips("elraenn") } returns ClipsPage(clips = listOf(clip), nextCursor = null)
 
@@ -194,8 +194,8 @@ class ProfileViewModelTest {
 
     @Test
     fun `a part-watched recording reports how far through it the viewer got`() = runTest {
-        val halfWatched = Video(uuid = "v1", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600, views = 0)
-        val untouched = Video(uuid = "v2", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600, views = 0)
+        val halfWatched = Video(uuid = "v1", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600)
+        val untouched = Video(uuid = "v2", title = "Yayın", thumbnailUrl = null, durationSeconds = 3600)
         coEvery { channelsRepository.getChannelPage("elraenn") } returns
             ChannelPage(detail = detail, videos = listOf(halfWatched, untouched))
         every { positions.positions } returns flowOf(mapOf("v1" to 1_800_000L))
@@ -212,7 +212,7 @@ class ProfileViewModelTest {
 
     @Test
     fun `a recording with no duration reports nothing rather than dividing by zero`() = runTest {
-        val live = Video(uuid = "v1", title = "Şu an yayında", thumbnailUrl = null, durationSeconds = 0, views = 0)
+        val live = Video(uuid = "v1", title = "Şu an yayında", thumbnailUrl = null, durationSeconds = 0)
         coEvery { channelsRepository.getChannelPage("elraenn") } returns
             ChannelPage(detail = detail, videos = listOf(live))
         every { positions.positions } returns flowOf(mapOf("v1" to 60_000L))

@@ -4,8 +4,10 @@ import com.codeoxy.kicktv.network.KickWebApi
 import com.codeoxy.kicktv.network.dto.CategoryDto
 import com.codeoxy.kicktv.network.dto.ChannelClipsResponse
 import com.codeoxy.kicktv.network.dto.ChannelDto
-import com.codeoxy.kicktv.network.dto.PreviousLivestreamDto
-import com.codeoxy.kicktv.network.dto.VodVideoDto
+import com.codeoxy.kicktv.network.dto.ChannelVideoDto
+import com.codeoxy.kicktv.network.dto.ChannelVideosResponse
+import com.codeoxy.kicktv.network.dto.VodPlaybackDto
+import com.codeoxy.kicktv.network.dto.VodPlaybackRequestDto
 import com.codeoxy.kicktv.network.dto.ChannelSummaryDto
 import com.codeoxy.kicktv.network.dto.ChannelUserDto
 import com.codeoxy.kicktv.network.dto.ChatroomResponse
@@ -17,7 +19,6 @@ import com.codeoxy.kicktv.network.dto.SearchResponse
 import com.codeoxy.kicktv.network.dto.SingleClipResponse
 import com.codeoxy.kicktv.network.dto.SubcategoriesResponse
 import com.codeoxy.kicktv.network.dto.ThumbnailDto
-import com.codeoxy.kicktv.network.dto.VideoDetailDto
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,7 +31,7 @@ private class FakeWebApi(
     private val channelDto: ChannelDto? = null,
     private val throwOnLivestreams: Boolean = false,
     private val throwOnChannel: Boolean = false,
-    private val videos: List<PreviousLivestreamDto>? = emptyList(),
+    private val videos: List<ChannelVideoDto>? = emptyList(),
 ) : KickWebApi {
     var featuredCalls = 0
         private set
@@ -55,10 +56,14 @@ private class FakeWebApi(
     override suspend fun getClip(clipId: String): SingleClipResponse =
         throw UnsupportedOperationException()
 
-    override suspend fun getChannelVideos(channel: String): List<PreviousLivestreamDto> =
-        videos ?: throw java.io.IOException("boom")
+    var requestedChannelId: Int? = null
 
-    override suspend fun getVideoDetail(uuid: String): VideoDetailDto =
+    override suspend fun getChannelVideos(channelId: Int): ChannelVideosResponse {
+        requestedChannelId = channelId
+        return ChannelVideosResponse(data = videos ?: throw java.io.IOException("boom"))
+    }
+
+    override suspend fun getVodPlayback(uuid: String, body: VodPlaybackRequestDto): VodPlaybackDto =
         throw UnsupportedOperationException()
 
     override suspend fun search(query: String): SearchResponse =
@@ -127,18 +132,18 @@ class ChannelsRepositoryTest {
     }
 
     @Test
-    fun `getChannelPage maps past broadcasts from the videos endpoint`() = runTest {
-        val repo = ChannelsRepository(
-            FakeWebApi(
-                channelDto = ChannelDto(slug = "elraenn"),
-                videos = listOf(
-                    PreviousLivestreamDto(session_title = "VOD", duration = 90_000, video = VodVideoDto(uuid = "u1")),
-                    PreviousLivestreamDto(session_title = "no video"),
-                ),
+    fun `getChannelPage maps past broadcasts from the videos endpoint by channel id`() = runTest {
+        val api = FakeWebApi(
+            channelDto = ChannelDto(id = 42, slug = "elraenn"),
+            videos = listOf(
+                ChannelVideoDto(id = "u1", title = "VOD", duration = 90),
+                ChannelVideoDto(title = "no uuid"),
             ),
         )
-        val videos = repo.getChannelPage("elraenn")!!.videos!!
+        val videos = ChannelsRepository(api).getChannelPage("elraenn")!!.videos!!
+        assertEquals(42, api.requestedChannelId)
         assertEquals(listOf("u1"), videos.map { it.uuid })
+        assertEquals("VOD", videos.single().title)
         assertEquals(90, videos.single().durationSeconds)
     }
 

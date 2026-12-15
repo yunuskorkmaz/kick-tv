@@ -64,3 +64,16 @@ Bu dosyadaki her madde bağlayıcıdır. Not değil, kuraldır.
   abone kabul ediyor** (ölçüldü), yani olay yayınlanıyorsa yakalanabilir —
   ama gerçek bir host anı yakalanmadan olayın adı ve şekli bilinmiyor.
   Doğrulanmadan host özelliği yazma.
+- **VOD kaynağı `api/v1/video/{uuid}`'den gelmez (ölçüm 2026-12-14/15).** O uç
+  her uuid için 404 veriyor; `kick.com/api/v2/channels/{slug}/videos` listesi de
+  eski kayıtlar için oynatılamayan uuid'ler taşıyor (19'un 16'sı 404). Çalışan
+  yol web oynatıcının yolu: oynatma
+  `POST web.kick.com/api/v1/stream/{uuid}/playback` (yanıttaki
+  `playback_url.vod` HLS master, `video_session.video_title` başlık), liste
+  `GET web.kick.com/api/v1/channels/{channel_id}/videos` (slug 400 veriyor,
+  sayısal id gerekir). Master adresi kısa ömürlü token taşır: oynatmadan hemen
+  önce alınır, saklanmaz; 403 gelirse bir kez yeniden alınır. `vod` boşsa kayıt
+  abonelere özeldir. Thumbnail ya da IVS parçalarından segment yolu tahmin
+  edilmez: abonelik kontrolünü atlatır. İstek gövdesi `non_personalised_ads`
+  dahil sabit; uygulamanın `Json`'u varsayılan alanları yazmadığı için alanlar
+  varsayılana bırakılmaz.

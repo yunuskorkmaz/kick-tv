@@ -8,6 +8,7 @@ import com.codeoxy.kicktv.data.settings.SettingsRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.sync.SyncScheduler
 import com.codeoxy.kicktv.data.videos.VideoSource
+import com.codeoxy.kicktv.data.videos.VideoSourceResult
 import com.codeoxy.kicktv.data.videos.VideosRepository
 import com.codeoxy.kicktv.di.SyncScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -47,21 +48,47 @@ class VodPlayerViewModel @Inject constructor(
     private val _resumePositionMs = MutableStateFlow(0L)
     val resumePositionMs: StateFlow<Long> = _resumePositionMs
 
+    // Held here rather than in the screen: the player screen leaves composition
+    // while the new address loads, and anything remembered there would reset.
+    private var refreshedAfterExpiry = false
+
     fun load(uuid: String) {
+        refreshedAfterExpiry = false
         viewModelScope.launch {
             _state.value = UiState.Loading
             // Pull before reading the resume point: the other TV may have
             // pushed while this one was on the profile or in the player queue.
             runCatching { syncScheduler.awaitSync() }
             _resumePositionMs.value = positions.positionFor(uuid)
-            val source = repository.getVideoSource(uuid)
-            _state.value = if (source != null) {
-                UiState.Success(source)
-            } else {
-                UiState.Error("Yayın kaydı yüklenemedi")
-            }
+            _state.value = resolve(uuid)
         }
     }
+
+    /**
+     * The master playlist's token ran out mid-session (the player was refused
+     * with a 403). Fetches a fresh address and carries on from [positionMs].
+     * Allowed once per [load]: a second refusal means something other than an
+     * expired token, and the caller should show the error.
+     *
+     * @return false when the one refresh is already spent.
+     */
+    fun refreshExpiredSource(uuid: String, positionMs: Long): Boolean {
+        if (refreshedAfterExpiry) return false
+        refreshedAfterExpiry = true
+        viewModelScope.launch {
+            _state.value = UiState.Loading
+            _resumePositionMs.value = positionMs
+            _state.value = resolve(uuid)
+        }
+        return true
+    }
+
+    private suspend fun resolve(uuid: String): UiState<VideoSource> =
+        when (val result = repository.getVideoSource(uuid)) {
+            is VideoSourceResult.Playable -> UiState.Success(result.source)
+            VideoSourceResult.SubscribersOnly -> UiState.Error("Bu yayın abonelere özel")
+            VideoSourceResult.Failed -> UiState.Error("Yayın kaydı yüklenemedi")
+        }
 
     /**
      * Written while the recording plays rather than only when the screen

@@ -2,7 +2,8 @@ package com.codeoxy.kicktv.data.videos
 
 import android.util.Log
 import com.codeoxy.kicktv.network.KickWebApi
-import com.codeoxy.kicktv.network.dto.PreviousLivestreamDto
+import com.codeoxy.kicktv.network.dto.ChannelVideoDto
+import com.codeoxy.kicktv.network.dto.vodPlaybackRequest
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -11,7 +12,6 @@ data class Video(
     val title: String,
     val thumbnailUrl: String?,
     val durationSeconds: Int,
-    val views: Int,
 )
 
 /** A VOD resolved far enough to hand to the player. */
@@ -21,45 +21,64 @@ data class VideoSource(
     val hlsUrl: String,
 )
 
+/**
+ * Why a VOD may not play is part of the answer: a recording only subscribers
+ * can watch is not a failure to retry, and telling the viewer so is the point.
+ */
+sealed interface VideoSourceResult {
+    data class Playable(val source: VideoSource) : VideoSourceResult
+
+    /** Kick answered, but with no HLS address for this recording. */
+    data object SubscribersOnly : VideoSourceResult
+
+    /** The request or its parsing failed; worth a retry. */
+    data object Failed : VideoSourceResult
+}
+
 class VideosRepository @Inject constructor(
     private val webApi: KickWebApi,
 ) {
     /**
-     * Resolves a VOD's HLS master playlist. Returns null on failure so the
-     * player screen can show a retry instead of crashing.
+     * Resolves a VOD's HLS master playlist. Never throws, so the player screen
+     * can show a message and a retry instead of crashing. The address carries
+     * a short-lived token — call this right before playing, do not keep it.
      */
-    suspend fun getVideoSource(uuid: String): VideoSource? = try {
-        val detail = webApi.getVideoDetail(uuid)
-        detail.source?.let { source ->
-            VideoSource(
-                uuid = detail.uuid.ifEmpty { uuid },
-                title = detail.livestream?.session_title?.takeIf { it.isNotBlank() } ?: "Geçmiş yayın",
-                hlsUrl = source,
+    suspend fun getVideoSource(uuid: String): VideoSourceResult = try {
+        val playback = webApi.getVodPlayback(uuid, vodPlaybackRequest())
+        val hlsUrl = playback.playback_url?.vod?.takeIf { it.isNotBlank() }
+        if (hlsUrl == null) {
+            VideoSourceResult.SubscribersOnly
+        } else {
+            VideoSourceResult.Playable(
+                VideoSource(
+                    uuid = uuid,
+                    title = playback.video_session?.video_title?.takeIf { it.isNotBlank() }
+                        ?: DEFAULT_VIDEO_TITLE,
+                    hlsUrl = hlsUrl,
+                ),
             )
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w("VideosRepository", "Failed to resolve VOD source for $uuid", e)
-        null
+        VideoSourceResult.Failed
     }
 }
 
+private const val DEFAULT_VIDEO_TITLE = "Geçmiş yayın"
+
 /**
- * Past broadcasts arrive inside the channel payload — the standalone
- * api/v2/channels/{channel}/videos/latest path 404s (verified live
- * 2026-08-13). The mapping is internal rather than private because
- * [com.codeoxy.kicktv.data.channels.ChannelsRepository] owns that payload and
- * maps this part of it, instead of the profile fetching the document twice.
+ * The mapping is internal rather than private because
+ * [com.codeoxy.kicktv.data.channels.ChannelsRepository] owns the channel's
+ * video list and maps it, instead of the profile fetching it twice.
  */
-internal fun PreviousLivestreamDto.toVideo(): Video? {
-    val uuid = video?.uuid ?: return null
+internal fun ChannelVideoDto.toVideo(): Video? {
+    if (id.isBlank()) return null
     return Video(
-        uuid = uuid,
-        title = session_title?.takeIf { it.isNotBlank() } ?: "Geçmiş yayın",
+        uuid = id,
+        title = title?.takeIf { it.isNotBlank() } ?: DEFAULT_VIDEO_TITLE,
         thumbnailUrl = thumbnail?.src,
-        // The payload reports milliseconds; the UI works in seconds.
-        durationSeconds = (duration / 1000).toInt(),
-        views = views,
+        durationSeconds = duration.toInt(),
     )
 }
