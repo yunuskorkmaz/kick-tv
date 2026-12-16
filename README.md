@@ -2,7 +2,11 @@
 
 An unofficial Android TV client for [Kick](https://kick.com), written in Kotlin with Jetpack Compose for TV.
 
-Not affiliated with or endorsed by Kick. It reads Kick's public web endpoints; there is no backend of its own and no account login — favorites are stored locally on the device.
+> **Unofficial.** This project is not affiliated with, endorsed by or sponsored by Kick. "Kick" is a trademark of its owner. It uses Kick's undocumented web endpoints, which can change or stop working at any time. Use it at your own risk.
+>
+> **Resmi değildir.** Kick ile hiçbir bağlantısı yoktur.
+
+There is no account login; favorites are stored on the device. A small Cloudflare Worker (`worker/`) handles optional cross-device sync and update checks.
 
 ## Features
 
