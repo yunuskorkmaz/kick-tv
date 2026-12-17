@@ -63,3 +63,4 @@ jobs:
           echo "İlk doğrulama düştü, 60 sn sonra bir kez daha deneniyor"
           sleep 60
           node tools/verify.mjs "$WORKER_URL"
+
