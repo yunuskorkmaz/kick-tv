@@ -3,7 +3,6 @@ package com.codeoxy.kicktv.feature.update
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -72,55 +73,65 @@ fun UpdateOverlay(viewModel: UpdateViewModel = activityUpdateViewModel()) {
         else -> Unit
     }
 
-    // The prompt owns the remote while it is up, so it needs somewhere for
-    // focus to land — otherwise the D-pad has nothing to act on.
-    val actionFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(current::class) {
-        runCatching { actionFocusRequester.requestFocus() }
-    }
-    BackHandler(enabled = isDismissible) { viewModel.dismiss() }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.8f)),
-        contentAlignment = Alignment.Center,
+    // The prompt owns the remote while it is up. It is a window of its own
+    // because an overlay in the same window loses focus to whatever the screen
+    // behind asks for once it has loaded.
+    Dialog(
+        onDismissRequest = viewModel::dismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = isDismissible,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
     ) {
-        Column(
+        // Somewhere for focus to land — otherwise the D-pad has nothing to act on.
+        val actionFocusRequester = remember { FocusRequester() }
+        LaunchedEffect(current::class) {
+            runCatching { actionFocusRequester.requestFocus() }
+        }
+
+        Box(
             modifier = Modifier
-                .widthIn(max = 560.dp)
-                .background(KickColors.SurfaceElevated, RoundedCornerShape(12.dp))
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.8f)),
+            contentAlignment = Alignment.Center,
         ) {
-            when (current) {
-                is UpdateUiState.Available -> AvailableContent(
-                    state = current,
-                    onUpdate = viewModel::startDownload,
-                    onDismiss = viewModel::dismiss,
-                    actionFocusRequester = actionFocusRequester,
-                )
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .background(KickColors.SurfaceElevated, RoundedCornerShape(12.dp))
+                    .padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                when (current) {
+                    is UpdateUiState.Available -> AvailableContent(
+                        state = current,
+                        onUpdate = viewModel::startDownload,
+                        onDismiss = viewModel::dismiss,
+                        actionFocusRequester = actionFocusRequester,
+                    )
 
-                is UpdateUiState.Downloading -> DownloadingContent(progress = current.progress)
+                    is UpdateUiState.Downloading -> DownloadingContent(progress = current.progress)
 
-                UpdateUiState.AwaitingConfirmation -> MessageContent(
-                    title = "Kuruluma hazır",
-                    message = "Sistemin kurulum ekranını onayla. Kurulum bitince uygulama yeniden açılır.",
-                    actionLabel = "Tamam",
-                    onAction = viewModel::dismiss,
-                    actionFocusRequester = actionFocusRequester,
-                )
+                    UpdateUiState.AwaitingConfirmation -> MessageContent(
+                        title = "Kuruluma hazır",
+                        message = "Sistemin kurulum ekranını onayla. Kurulum bitince uygulama yeniden açılır.",
+                        actionLabel = "Tamam",
+                        onAction = viewModel::dismiss,
+                        actionFocusRequester = actionFocusRequester,
+                    )
 
 
-                is UpdateUiState.Failed -> MessageContent(
-                    title = "Güncelleme başarısız",
-                    message = current.message,
-                    actionLabel = "Kapat",
-                    onAction = viewModel::dismiss,
-                    actionFocusRequester = actionFocusRequester,
-                )
+                    is UpdateUiState.Failed -> MessageContent(
+                        title = "Güncelleme başarısız",
+                        message = current.message,
+                        actionLabel = "Kapat",
+                        onAction = viewModel::dismiss,
+                        actionFocusRequester = actionFocusRequester,
+                    )
 
-                else -> Unit
+                    else -> Unit
+                }
             }
         }
     }
