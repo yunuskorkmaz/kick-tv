@@ -66,6 +66,7 @@ fun UpdateOverlay(viewModel: UpdateViewModel = activityUpdateViewModel()) {
         UpdateUiState.Idle,
         UpdateUiState.Checking,
         UpdateUiState.UpToDate,
+        UpdateUiState.CheckFailed,
         // Settings says so in its own row; a dialog over the stream would be
         // telling the viewer about a build decision they did not make.
         UpdateUiState.NotForThisBuild,
