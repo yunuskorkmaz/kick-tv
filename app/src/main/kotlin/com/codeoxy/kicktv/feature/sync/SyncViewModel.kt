@@ -22,7 +22,8 @@ import javax.inject.Inject
 sealed interface SyncStep {
     data object Overview : SyncStep
 
-    data object Working : SyncStep
+    /** [message] says what is being waited for; bare dots read as a blank page. */
+    data class Working(val message: String) : SyncStep
 
     /** A code is on screen, waiting to be typed into the other TV. */
     data class ShowingCode(val code: String) : SyncStep
@@ -65,13 +66,13 @@ class SyncViewModel @Inject constructor(
             SyncUiState(joined, syncId, url, outcome, currentStep)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, SyncUiState())
 
-    fun createSpace() = working {
+    fun createSpace() = working("Alan oluşturuluyor") {
         space.create()
         scheduler.syncNow()
         SyncStep.Overview
     }
 
-    fun addDevice() = working {
+    fun addDevice() = working("Kod hazırlanıyor") {
         val code = pairing.offerCode()
         if (code == null) {
             SyncStep.Failed("Kod oluşturulamadı. Sunucuya ulaşılamıyor.")
@@ -84,7 +85,7 @@ class SyncViewModel @Inject constructor(
      * Asks what to do with this TV's own list first, and skips the question
      * when there is nothing to lose.
      */
-    fun startJoin() = working {
+    fun startJoin() = working("Hazırlanıyor") {
         if (pairing.hasLocalDataToKeep()) {
             SyncStep.ChoosingJoinMode
         } else {
@@ -96,7 +97,7 @@ class SyncViewModel @Inject constructor(
         step.value = SyncStep.EnteringCode(mode)
     }
 
-    fun submitCode(code: String, mode: JoinMode) = working {
+    fun submitCode(code: String, mode: JoinMode) = working("Alana katılınıyor") {
         when (pairing.join(code, mode)) {
             JoinResult.Joined -> {
                 scheduler.syncNow()
@@ -108,7 +109,7 @@ class SyncViewModel @Inject constructor(
         }
     }
 
-    fun leaveSpace() = working {
+    fun leaveSpace() = working("Alandan çıkılıyor") {
         space.forget()
         SyncStep.Overview
     }
@@ -117,7 +118,7 @@ class SyncViewModel @Inject constructor(
         viewModelScope.launch { step.value = SyncStep.EditingServer(space.currentServerUrl()) }
     }
 
-    fun setServerUrl(url: String) = working {
+    fun setServerUrl(url: String) = working("Kaydediliyor") {
         space.setServerUrl(url)
         // The address decides which space the id belongs to, so anything
         // remembered about the old server is now meaningless.
@@ -135,8 +136,8 @@ class SyncViewModel @Inject constructor(
 
     suspend fun currentServerUrl(): String = space.serverUrl.first()
 
-    private fun working(block: suspend () -> SyncStep) {
-        step.value = SyncStep.Working
+    private fun working(message: String, block: suspend () -> SyncStep) {
+        step.value = SyncStep.Working(message)
         viewModelScope.launch { step.value = block() }
     }
 }

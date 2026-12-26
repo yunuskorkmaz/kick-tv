@@ -28,7 +28,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.codeoxy.kicktv.core.theme.KickColors
-import com.codeoxy.kicktv.core.ui.LoadingDots
+import com.codeoxy.kicktv.core.ui.LoadingState
 import com.codeoxy.kicktv.core.ui.TvTextButton
 import com.codeoxy.kicktv.data.sync.JoinMode
 import com.codeoxy.kicktv.data.sync.PAIRING_CODE_LENGTH
@@ -61,7 +61,7 @@ fun SyncScreen(viewModel: SyncViewModel = hiltViewModel()) {
         Text("Senkron", color = KickColors.TextPrimary, style = MaterialTheme.typography.headlineMedium)
 
         when (val step = state.step) {
-            SyncStep.Working -> LoadingDots()
+            is SyncStep.Working -> LoadingState(step.message)
 
             is SyncStep.Failed -> FailedStep(step.message, onBack = viewModel::back)
 
