@@ -1,9 +1,12 @@
 package com.codeoxy.kicktv.di
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.codeoxy.kicktv.data.categories.CategoriesRepository
 import com.codeoxy.kicktv.data.channels.ChannelsRepository
@@ -13,6 +16,7 @@ import com.codeoxy.kicktv.data.favorites.FavoritesRepository
 import com.codeoxy.kicktv.data.playback.PlaybackPositionsRepository
 import com.codeoxy.kicktv.data.search.SearchRepository
 import com.codeoxy.kicktv.data.settings.SettingsRepository
+import com.codeoxy.kicktv.data.storage.backupCorruptStore
 import com.codeoxy.kicktv.data.sync.DeviceIdRepository
 import com.codeoxy.kicktv.data.sync.SpaceRepository
 import com.codeoxy.kicktv.data.sync.SyncApi
@@ -49,6 +53,17 @@ object RepositoryModule {
         @ApplicationContext context: Context,
         json: Json,
     ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        // Dosya bozulursa uygulama her açılışta çöküyordu. Önce yedekle,
+        // sonra boş ayarla devam et.
+        corruptionHandler = ReplaceFileCorruptionHandler { error ->
+            val backup = backupCorruptStore(
+                source = context.preferencesDataStoreFile("settings"),
+                targetDir = context.getExternalFilesDir(null) ?: context.filesDir,
+                timestamp = System.currentTimeMillis(),
+            )
+            Log.e("DataStore", "Ayar dosyası bozuk, yedeği: ${backup.path}", error)
+            emptyPreferences()
+        },
         migrations = listOf(SyncStampMigration(json)),
         produceFile = { context.preferencesDataStoreFile("settings") },
     )
